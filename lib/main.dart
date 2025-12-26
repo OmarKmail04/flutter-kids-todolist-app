@@ -13,10 +13,12 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(  // ⬅️ بدون const هنا
       debugShowCheckedModeBanner: false,
-      home: AuthGate(),
+      initialRoute: '/',
+      routes: {
+        '/': (context) => const AuthGate(),  // ⬅️ مع const
+      },
     );
   }
 }
-//testtttt
