@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/firebase/firebase_init.dart';
-import 'core/auth/auth_gate.dart';
+import 'ui/screens/auth/auth_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
