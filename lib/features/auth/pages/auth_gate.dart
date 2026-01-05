@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'login_register_page.dart';
-// عدّل الاستيرادات حسب صفحاتك الفعلية لاحقًا:
-// import '../../parent/pages/parent_dashboard_page.dart';
-// import '../../child/pages/choose_child_page.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -23,17 +20,45 @@ class AuthGate extends StatelessWidget {
 
         final user = snapshot.data;
 
-        // Not logged in
+        // 🚨 NOT LOGGED IN → ALWAYS LOGIN PAGE
         if (user == null) {
           return const LoginRegisterPage();
         }
 
-        // Logged in
-        // مؤقتًا: رجّع نفس الصفحة أو اعمل توجيه حسب role لاحقًا
-        return const Scaffold(
-          body: Center(child: Text('Logged in ✅')),
-        );
+        // ✅ LOGGED IN → GO TO REAL APP (NOT TEXT)
+        return const HomePlaceholder();
       },
+    );
+  }
+}
+
+
+// this code is TEMPORARRYYY موقتتتت عبيل ما نعمل االداش
+// testing for logging in for now uuntil we finis the dashboards part
+
+class HomePlaceholder extends StatelessWidget {
+  const HomePlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Home'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await FirebaseAuth.instance.signOut();
+            },
+          )
+        ],
+      ),
+      body: const Center(
+        child: Text(
+          'You are logged in 🎉',
+          style: TextStyle(fontSize: 18),
+        ),
+      ),
     );
   }
 }
