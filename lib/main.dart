@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/firebase/firebase_init.dart';
-import 'features/auth/pages/login_register_page.dart';
+//import 'features/auth/pages/login_register_page.dart';
+import 'features/auth/pages/auth_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,8 +17,9 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       initialRoute: '/',
       routes: {
-        '/': (context) =>  AuthGate(),  // ⬅️ مع const
+        '/': (context) =>  AuthGate(),
       },
+
     );
   }
 }
