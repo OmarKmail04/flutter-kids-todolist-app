@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:finalproject/features/parent/pages/parent_dashboard_page.dart';
+import 'package:finalproject/features/child/pages/child_dashboard_page.dart';
+
 class LoginRegisterPage extends StatefulWidget {
   const LoginRegisterPage({super.key});
 
@@ -18,7 +21,9 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
 
   bool isLogin = true;
   String error = "";
-  String role = "Parent";
+
+  // ✅ UI role only (not from database)
+  String selectedRole = 'child'; // 'child' or 'parent'
 
   @override
   void dispose() {
@@ -28,66 +33,61 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
     super.dispose();
   }
 
-  String? passwordStrength(String p) {
-    if (p.length < 8) return "كلمة المرور لازم 8 أحرف على الأقل";
-    if (!RegExp(r'[A-Z]').hasMatch(p)) return "لازم حرف كبير";
-    if (!RegExp(r'[a-z]').hasMatch(p)) return "لازم حرف صغير";
-    if (!RegExp(r'\d').hasMatch(p)) return "لازم رقم";
-    if (!RegExp(r'[!@#\$%^&*(),.?":{}|<>]').hasMatch(p)) {
-      return "لازم رمز خاص";
-    }
-    return null;
+  void _goNext() {
+    final page = (selectedRole == 'child')
+        ? const ChildDashboardPage()
+        : const ParentDashboardPage();
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
   }
 
-  Future<void> submit() async {
+  Future<void> _createFamilyDocIfNeeded() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    // ✅ families/{familyId} where familyId = uid
+    await FirebaseFirestore.instance.collection('families').doc(user.uid).set(
+      {
+        'parentUid': user.uid,
+        'parentName': nameC.text.trim(),       // from register form
+        'familyEmail': emailC.text.trim(),     // from register form
+        'createdAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true), // ✅ safe if doc already exists
+    );
+  }
+
+  Future<void> _submit() async {
     setState(() => error = "");
+
     if (!_formKey.currentState!.validate()) return;
 
     try {
-      final auth = FirebaseAuth.instance;
-
       if (isLogin) {
-        // Login flow
-        await auth.signInWithEmailAndPassword(
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: emailC.text.trim(),
           password: passC.text.trim(),
         );
-
-        // Navigate based on selected role (not fetched from database)
-        if (!mounted) return;
-        if (role == 'Child') {
-          Navigator.pushReplacementNamed(context, '/child-dashboard');
-        } else {
-          Navigator.pushReplacementNamed(context, '/parent-dashboard');
-        }
       } else {
-        // Registration flow - use default Parent role or add role selector here if needed
-        final cred = await auth.createUserWithEmailAndPassword(
+        // ✅ register
+        await FirebaseAuth.instance.createUserWithEmailAndPassword(
           email: emailC.text.trim(),
           password: passC.text.trim(),
         );
 
-        // Save user with default Parent role during registration
-        await FirebaseFirestore.instance
-            .collection("users")
-            .doc(cred.user!.uid)
-            .set({
-          "name": nameC.text.trim(),
-          "role": "Parent", // Default role for registration
-          "email": emailC.text.trim(),
-          "createdAt": FieldValue.serverTimestamp(),
-        });
-
-        await cred.user!.sendEmailVerification();
-
-        // Navigate to parent dashboard by default
-        if (!mounted) return;
-        Navigator.pushReplacementNamed(context, '/parent-dashboard');
+        // ✅ Create Firestore family doc ONLY on register
+        await _createFamilyDocIfNeeded();
       }
+
+      if (!mounted) return;
+      _goNext();
     } on FirebaseAuthException catch (e) {
-      setState(() => error = e.message ?? e.code);
+      setState(() => error = e.message ?? "Auth error");
     } catch (e) {
-      setState(() => error = "حدث خطأ: ${e.toString()}");
+      setState(() => error = e.toString());
     }
   }
 
@@ -95,152 +95,105 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(isLogin ? "تسجيل الدخول" : "إنشاء حساب"),
-        centerTitle: true,
+        title: Text(isLogin ? "Login" : "Register"),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              const SizedBox(height: 20),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                if (!isLogin)
+                  TextFormField(
+                    controller: nameC,
+                    decoration: const InputDecoration(labelText: "Name"),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return "Enter your name";
+                      }
+                      return null;
+                    },
+                  ),
 
-              // Name field (only for registration)
-              if (!isLogin) ...[
+                const SizedBox(height: 12),
+
                 TextFormField(
-                  controller: nameC,
-                  decoration: const InputDecoration(
-                    labelText: "الاسم",
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.person),
-                  ),
-                  validator: (v) =>
-                  v == null || v.length < 2 ? "اسم غير صالح" : null,
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              // Role selector (only for login)
-              if (isLogin) Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.all(12.0),
-                      child: Text(
-                        "اختر الدور:",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    RadioListTile<String>(
-                      title: const Text("ولي الأمر"),
-                      subtitle: const Text("للأهل والمشرفين"),
-                      value: "Parent",
-                      groupValue: role,
-                      onChanged: (v) => setState(() => role = v ?? "Parent"),
-                      secondary: const Icon(Icons.family_restroom),
-                    ),
-                    RadioListTile<String>(
-                      title: const Text("طفل"),
-                      subtitle: const Text("للأطفال"),
-                      value: "Child",
-                      groupValue: role,
-                      onChanged: (v) => setState(() => role = v ?? "Parent"),
-                      secondary: const Icon(Icons.child_care),
-                    ),
-                  ],
-                ),
-              ),
-              if (isLogin) const SizedBox(height: 16),
-
-              TextFormField(
-                controller: emailC,
-                decoration: const InputDecoration(
-                  labelText: "البريد الإلكتروني",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.email),
-                ),
-                keyboardType: TextInputType.emailAddress,
-                validator: (v) =>
-                v == null || !v.contains("@") ? "إيميل غير صالح" : null,
-              ),
-              const SizedBox(height: 16),
-
-              TextFormField(
-                controller: passC,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: "كلمة المرور",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.lock),
-                ),
-                validator: (v) => isLogin ? null : passwordStrength(v ?? ""),
-              ),
-              const SizedBox(height: 20),
-
-              if (error.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.error_outline, color: Colors.red),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          error,
-                          style: const TextStyle(color: Colors.red),
-                        ),
-                      ),
-                    ],
-                  ),
+                  controller: emailC,
+                  decoration: const InputDecoration(labelText: "Email"),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return "Enter email";
+                    if (!v.contains("@")) return "Invalid email";
+                    return null;
+                  },
                 ),
 
-              if (error.isNotEmpty) const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: submit,
-                  style: ElevatedButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
+                TextFormField(
+                  controller: passC,
+                  decoration: const InputDecoration(labelText: "Password"),
+                  obscureText: true,
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return "Enter password";
+                    if (v.length < 6) return "Min 6 characters";
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 18),
+
+                Align(
+                  alignment: Alignment.centerLeft,
                   child: Text(
-                    isLogin ? "تسجيل الدخول" : "إنشاء حساب",
-                    style: const TextStyle(fontSize: 16),
+                    "Continue as:",
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 8),
 
-              TextButton(
-                onPressed: () => setState(() {
-                  isLogin = !isLogin;
-                  error = "";
-                }),
-                child: Text(
-                  isLogin
-                      ? "ليس لديك حساب؟ سجل الآن"
-                      : "لديك حساب بالفعل؟ سجل دخول",
-                  style: const TextStyle(fontSize: 14),
+                RadioListTile<String>(
+                  title: const Text("Child"),
+                  value: "child",
+                  groupValue: selectedRole,
+                  onChanged: (v) => setState(() => selectedRole = v!),
                 ),
-              ),
-            ],
+                RadioListTile<String>(
+                  title: const Text("Parent"),
+                  value: "parent",
+                  groupValue: selectedRole,
+                  onChanged: (v) => setState(() => selectedRole = v!),
+                ),
+
+                const SizedBox(height: 12),
+
+                if (error.isNotEmpty)
+                  Text(
+                    error,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+
+                const SizedBox(height: 12),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _submit,
+                    child: Text(isLogin ? "Login" : "Create Account"),
+                  ),
+                ),
+
+                TextButton(
+                  onPressed: () => setState(() => isLogin = !isLogin),
+                  child: Text(
+                    isLogin
+                        ? "Don't have an account? Register"
+                        : "Already have an account? Login",
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

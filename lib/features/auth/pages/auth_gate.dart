@@ -3,6 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import 'login_register_page.dart';
 import 'package:finalproject/features/parent/pages/parent_dashboard_page.dart'; // ✅ عدّل المسار حسب مشروعك
+import 'package:finalproject/features/child/pages/child_dashboard_page.dart';
+
+
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -24,7 +27,7 @@ class AuthGate extends StatelessWidget {
           return const LoginRegisterPage();
         }
 
-        // ✅ Logged in → Parent dashboard (for now no role)
+        // ✅ Logged in → go to role selection page
         return const ParentDashboardPage();
       },
     );
