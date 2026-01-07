@@ -8,6 +8,14 @@ import 'package:finalproject/providers/session_provider.dart';
 class ChooseChildPage extends StatelessWidget {
   const ChooseChildPage({super.key});
 
+  Future<void> _logoutAndReset(BuildContext context) async {
+    await context.read<SessionProvider>().clearAll();
+    await FirebaseAuth.instance.signOut();
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -27,6 +35,13 @@ class ChooseChildPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Who is playing?"),
+        actions: [
+          IconButton(
+            tooltip: 'Logout / Switch Role',
+            icon: const Icon(Icons.logout),
+            onPressed: () => _logoutAndReset(context),
+          ),
+        ],
       ),
       body: StreamBuilder<QuerySnapshot>(
         stream: childrenRef.snapshots(),

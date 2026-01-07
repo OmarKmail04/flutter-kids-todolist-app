@@ -24,6 +24,13 @@ class _ChildPinPageState extends State<ChildPinPage> {
     super.dispose();
   }
 
+  Future<void> _logoutAndReset() async {
+    await context.read<SessionProvider>().clearAll();
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, '/');
+  }
+
   Future<DocumentSnapshot<Map<String, dynamic>>?> _getChildDoc() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     final childId = context.read<SessionProvider>().lastChildId;
@@ -84,7 +91,9 @@ class _ChildPinPageState extends State<ChildPinPage> {
         return;
       }
 
+      // ✅ PIN صحيح
       if (!mounted) return;
+      setState(() => loading = false);
       Navigator.pushReplacementNamed(context, '/child');
     } catch (e) {
       setState(() {
@@ -117,14 +126,23 @@ class _ChildPinPageState extends State<ChildPinPage> {
             Navigator.pushReplacementNamed(context, '/choose_child');
           },
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Logout / Switch Role',
+            icon: const Icon(Icons.logout),
+            onPressed: loading ? null : _logoutAndReset,
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text("Enter your PIN to continue",
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              "Enter your PIN to continue",
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: pinC,

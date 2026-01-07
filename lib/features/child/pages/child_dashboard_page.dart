@@ -1,26 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
+
+import '../../../providers/session_provider.dart';
 
 class ChildDashboardPage extends StatelessWidget {
   const ChildDashboardPage({super.key});
 
+  Future<void> _logoutAndReset(BuildContext context) async {
+    await context.read<SessionProvider>().clearAll();
+    await FirebaseAuth.instance.signOut();
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final childUid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Child Dashboard (TEMP)'),
         actions: [
           IconButton(
+            tooltip: 'Logout / Switch Role',
             icon: const Icon(Icons.logout),
-            onPressed: () async {
-              await FirebaseAuth.instance.signOut();
-              Navigator.of(context).pushNamedAndRemoveUntil(
-                '/',
-                    (route) => false,
-              );
-            },
+            onPressed: () => _logoutAndReset(context),
           ),
         ],
       ),
@@ -38,12 +44,12 @@ class ChildDashboardPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                childUid == null ? 'No user logged in' : 'UID: $childUid',
+                uid == null ? 'No user logged in' : 'Family UID: $uid',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
 
-              // TEMP buttons (for testing UI navigation later)
+              // TEMP button (for testing UI navigation later)
               ElevatedButton.icon(
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -53,19 +59,13 @@ class ChildDashboardPage extends StatelessWidget {
                 icon: const Icon(Icons.check_circle_outline),
                 label: const Text('Test Button'),
               ),
+
               const SizedBox(height: 12),
 
               OutlinedButton.icon(
-                onPressed: () async {
-                  // same as logout (just a second option)
-                  await FirebaseAuth.instance.signOut();
-                  Navigator.of(context).pushNamedAndRemoveUntil(
-                    '/',
-                        (route) => false,
-                  );
-                },
+                onPressed: () => _logoutAndReset(context),
                 icon: const Icon(Icons.logout),
-                label: const Text('Logout'),
+                label: const Text('Logout / Switch Role'),
               ),
             ],
           ),

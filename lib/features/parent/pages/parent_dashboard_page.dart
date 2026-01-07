@@ -1,91 +1,85 @@
-import 'package:finalproject/features/child/pages/child_dashboard_page.dart';
-import 'package:finalproject/features/parent/pages/parent_child_achievements_page.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
+
+import '../../../providers/session_provider.dart';
+import 'parent_child_achievements_page.dart';
 
 class ParentDashboardPage extends StatelessWidget {
   const ParentDashboardPage({super.key});
+
+  Future<void> _logoutAndReset(BuildContext context) async {
+    await context.read<SessionProvider>().clearAll();
+    await FirebaseAuth.instance.signOut();
+
+    if (!context.mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final parentUid = FirebaseAuth.instance.currentUser!.uid;
 
+    final childrenRef = FirebaseFirestore.instance
+        .collection('families')
+        .doc(parentUid)
+        .collection('children')
+        .orderBy('name');
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('لوحة تحكم ولي الأمر'),
-        actions: [IconButton(
-          icon: const Icon(Icons.logout),
-          onPressed: () async {
-            await FirebaseAuth.instance.signOut();
-            Navigator.of(context).pushNamedAndRemoveUntil(
-              '/',  // Route name المحدد في main.dart
-                  (route) => false,
-            );
-          },
-        ),],
+        actions: [
+          IconButton(
+            tooltip: 'Logout / Switch Role',
+            icon: const Icon(Icons.logout),
+            onPressed: () => _logoutAndReset(context),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          _showAddChildDialog(context, parentUid);
-        },
+        onPressed: () => _showAddChildDialog(context, parentUid),
         child: const Icon(Icons.person_add),
       ),
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('users')
-            .doc(parentUid)
-            .snapshots(),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: childrenRef.snapshots(),
         builder: (context, snapshot) {
-          if (!snapshot.hasData) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
 
-          final data = snapshot.data!.data() as Map<String, dynamic>;
-          final List children = data['children'] ?? [];
-
-          if (children.isEmpty) {
-            return const Center(
-              child: Text('لا يوجد أطفال مضافين بعد'),
-            );
+          final docs = snapshot.data?.docs ?? [];
+          if (docs.isEmpty) {
+            return const Center(child: Text('لا يوجد أطفال مضافين بعد'));
           }
 
           return ListView.builder(
-            itemCount: children.length,
+            itemCount: docs.length,
             itemBuilder: (context, index) {
-              final childId = children[index];
+              final d = docs[index];
+              final data = d.data();
+              final name = (data['name'] ?? 'طفل').toString();
+              final points = (data['points'] ?? 0);
 
-              return StreamBuilder<DocumentSnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .doc(childId)
-                    .snapshots(),
-                builder: (context, childSnap) {
-                  if (!childSnap.hasData) {
-                    return const SizedBox();
-                  }
-
-                  final child =
-                  childSnap.data!.data() as Map<String, dynamic>;
-                  return ListTile(
-                    leading: const Icon(Icons.child_care),
-                    title: Text(child['name'] ?? 'طفل'),
-                    subtitle: Text('النقاط: ${child['points'] ?? 0}'),
-                    trailing: const Icon(Icons.arrow_forward_ios),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ChildAchievementsPage(
-                            childId: childId,
-                            childName: child['name'] ?? 'طفل',
-                          ),
-                        ),
-                      );
-                    },
+              return ListTile(
+                leading: const Icon(Icons.child_care),
+                title: Text(name),
+                subtitle: Text('النقاط: $points'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChildAchievementsPage(
+                        childId: d.id,
+                        childName: name,
+                      ),
+                    ),
                   );
-
-
                 },
               );
             },
@@ -96,18 +90,33 @@ class ParentDashboardPage extends StatelessWidget {
   }
 
   void _showAddChildDialog(BuildContext context, String parentUid) {
-    final emailController = TextEditingController();
+    final nameController = TextEditingController();
+    final pinController = TextEditingController();
 
     showDialog(
       context: context,
       builder: (_) {
         return AlertDialog(
-          title: const Text('إضافة طفل عبر Email'),
-          content: TextField(
-            controller: emailController,
-            decoration: const InputDecoration(
-              hintText: 'child@email.com',
-            ),
+          title: const Text('إضافة طفل'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'اسم الطفل',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pinController,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'PIN للطفل',
+                ),
+              ),
+            ],
           ),
           actions: [
             TextButton(
@@ -117,37 +126,27 @@ class ParentDashboardPage extends StatelessWidget {
             ElevatedButton(
               child: const Text('إضافة'),
               onPressed: () async {
-                final email = emailController.text.trim();
+                final name = nameController.text.trim();
+                final pin = pinController.text.trim();
 
-                final query = await FirebaseFirestore.instance
-                    .collection('users')
-                    .where('email', isEqualTo: email)
-                    .where('role', isEqualTo: 'Son')
-                    .get();
-
-                if (query.docs.isEmpty) {
-                  Navigator.pop(context);
+                if (name.isEmpty || pin.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('الطفل غير موجود')),
+                    const SnackBar(content: Text('ادخل الاسم و PIN')),
                   );
                   return;
                 }
 
-                final childDoc = query.docs.first;
-                final childId = childDoc.id;
-
+                // ✅ add child under families/{uid}/children
                 await FirebaseFirestore.instance
-                    .collection('users')
+                    .collection('families')
                     .doc(parentUid)
-                    .update({
-                  'children': FieldValue.arrayUnion([childId])
-                });
-
-                await FirebaseFirestore.instance
-                    .collection('users')
-                    .doc(childId)
-                    .update({
-                  'parentId': parentUid
+                    .collection('children')
+                    .add({
+                  'name': name,
+                  // مبدئياً نخزن pin مباشرة (وبعدين بنعمل hash)
+                  'pin': pin,
+                  'points': 0,
+                  'createdAt': FieldValue.serverTimestamp(),
                 });
 
                 Navigator.pop(context);
