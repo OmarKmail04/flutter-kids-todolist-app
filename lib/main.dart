@@ -1,35 +1,45 @@
 import 'package:flutter/material.dart';
-import 'core/firebase/firebase_init.dart';
-//import 'features/auth/pages/login_register_page.dart';
-import 'features/auth/pages/auth_gate.dart';
+import 'package:provider/provider.dart';
 
+import 'core/firebase/firebase_init.dart';
+import 'providers/session_provider.dart';
+
+import 'features/auth/pages/auth_gate.dart';
+import 'features/auth/pages/choose_child_page.dart';
+import 'features/auth/pages/child_pin_page.dart';
 
 import 'features/child/pages/child_dashboard_page.dart';
-
 import 'features/parent/pages/parent_dashboard_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FirebaseInit.init();
-  runApp(const MyApp());
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => SessionProvider()..load()),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(  // ⬅️ بدون const هنا
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
       initialRoute: '/',
       routes: {
-        '/': (context) =>  AuthGate(),
-       // '/child_dashboard': (context) => ChildDashboardPage(childId: ),
-        '/child_dashboard': (context) => ChildDashboardPage(),
-        '/parent_dashboard': (context) => ParentDashboardPage(),
-
-
+        '/': (context) => const AuthGate(),
+        '/choose_child': (context) => const ChooseChildPage(),
+        '/child_pin': (context) => const ChildPinPage(),
+        '/child': (context) => const ChildDashboardPage(),
+        '/parent': (context) => const ParentDashboardPage(),
       },
-
     );
   }
 }
