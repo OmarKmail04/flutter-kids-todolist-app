@@ -21,10 +21,12 @@ class ChooseChildPage extends StatelessWidget {
     final uid = FirebaseAuth.instance.currentUser?.uid;
 
     if (uid == null) {
-      return const Scaffold(
-        body: Center(child: Text("Not logged in")),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+      });
+      return const Scaffold(body: SizedBox.shrink());
     }
+
 
     final childrenRef = FirebaseFirestore.instance
         .collection('families')

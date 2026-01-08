@@ -3,8 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ChildAchievementsListPage extends StatefulWidget {
   final String childId;
+  final String familyId;
 
-  const ChildAchievementsListPage({super.key, required this.childId});
+  const ChildAchievementsListPage({super.key, required this.childId,required this.familyId});
 
   @override
   State<ChildAchievementsListPage> createState() =>

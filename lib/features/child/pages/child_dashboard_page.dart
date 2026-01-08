@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
-
+import 'package:lottie/lottie.dart';
 import '../../../providers/session_provider.dart';
 
 class ChildDashboardPage extends StatelessWidget {
@@ -17,59 +18,211 @@ class ChildDashboardPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final familyId = FirebaseAuth.instance.currentUser?.uid;
+    final childId = context.watch<SessionProvider>().lastChildId;
+
+    // لو مش مسجّل دخول
+    if (familyId == null) {
+      return const Scaffold(
+        body: Center(child: Text('Not logged in')),
+      );
+    }
+
+    // لو ما في طفل مختار
+    if (childId == null || childId.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('لوحة الطفل'),
+          actions: [
+            IconButton(
+              tooltip: 'تسجيل خروج',
+              icon: const Icon(Icons.logout),
+              onPressed: () => _logoutAndReset(context),
+            ),
+          ],
+        ),
+        body: const Center(
+          child: Text('اختاري طفل أولاً'),
+        ),
+      );
+    }
+
+    final childDocRef = FirebaseFirestore.instance
+        .collection('families')
+        .doc(familyId)
+        .collection('children')
+        .doc(childId);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Child Dashboard (TEMP)'),
+        title: const Text('لوحة الطفل'),
+        centerTitle: true,
         actions: [
+          // ✅ خليت بس زر تسجيل خروج (شلت switch/test)
           IconButton(
-            tooltip: 'Logout / Switch Role',
+            tooltip: 'تسجيل خروج',
             icon: const Icon(Icons.logout),
             onPressed: () => _logoutAndReset(context),
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.child_care, size: 64),
-              const SizedBox(height: 12),
-              const Text(
-                'Temporary Child Dashboard',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                uid == null ? 'No user logged in' : 'Family UID: $uid',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: childDocRef.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
 
-              // TEMP button (for testing UI navigation later)
-              ElevatedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('TEMP button clicked')),
-                  );
-                },
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Test Button'),
-              ),
+          final data = snapshot.data?.data();
+          final childName = (data?['name'] ?? 'Child').toString();
+          final points = (data?['points'] ?? 0);
 
-              const SizedBox(height: 12),
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  // ✅✅✅ (1) الجزء العلوي: أنيميشن النمر + ترحيب
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.orange.withOpacity(0.25),
+                          Colors.purple.withOpacity(0.12),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: 160,
+                          child: Lottie.asset(
+                            'assets/animations/CuteTiger.json',
+                            repeat: true,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
 
-              OutlinedButton.icon(
-                onPressed: () => _logoutAndReset(context),
-                icon: const Icon(Icons.logout),
-                label: const Text('Logout / Switch Role'),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Hi $childName 👋',
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'جاهز ننجز مهام اليوم؟ 💪',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // ✅✅✅ (2) كرت النقاط
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: Colors.black.withOpacity(0.06)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Container(
+                            height: 48,
+                            width: 48,
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.star, size: 28),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'رصيد النقاط',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$points ⭐',
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // ✅✅✅ (3) زر مهامي بشكل مرتب (شلت test + switch)
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: Colors.black.withOpacity(0.06)),
+                    ),
+                    child: ListTile(
+                      leading: Container(
+                        height: 44,
+                        width: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.blue.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.list_alt),
+                      ),
+                      title: const Text(
+                        'مهامي',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text('شوف المهام المسندة إلك وسلّمها'),
+                      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                      onTap: () => Navigator.pushNamed(context, '/child_tasks'),
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // ✅ زر تسجيل الخروج (اختياري — مرتب)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _logoutAndReset(context),
+                      icon: const Icon(Icons.logout),
+                      label: const Text('تسجيل الخروج'),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

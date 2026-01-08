@@ -1,3 +1,4 @@
+import 'package:finalproject/features/parent/pages/parent_child_tasks_page.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -74,7 +75,8 @@ class ParentDashboardPage extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => ChildAchievementsPage(
+                      builder: (_) => ParentChildTasksPage(
+                        familyId: parentUid,
                         childId: d.id,
                         childName: name,
                       ),

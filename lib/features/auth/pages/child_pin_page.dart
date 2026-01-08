@@ -28,7 +28,8 @@ class _ChildPinPageState extends State<ChildPinPage> {
     await context.read<SessionProvider>().clearAll();
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
-    Navigator.pushReplacementNamed(context, '/');
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+
   }
 
   Future<DocumentSnapshot<Map<String, dynamic>>?> _getChildDoc() async {

@@ -1,3 +1,4 @@
+import 'package:finalproject/features/child/pages/child_tasks_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +11,7 @@ import 'features/auth/pages/child_pin_page.dart';
 
 import 'features/child/pages/child_dashboard_page.dart';
 import 'features/parent/pages/parent_dashboard_page.dart';
+
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +41,9 @@ class MyApp extends StatelessWidget {
         '/child_pin': (context) => const ChildPinPage(),
         '/child': (context) => const ChildDashboardPage(),
         '/parent': (context) => const ParentDashboardPage(),
+        '/child_dashboard': (context) => const ChildDashboardPage(),
+        '/child_tasks': (context) => const ChildTasksPage(),
+
       },
     );
   }

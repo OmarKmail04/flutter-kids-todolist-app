@@ -23,11 +23,14 @@ enum AchievementCategory {
 }
 
 class ChildAchievementsPage extends StatefulWidget {
+  final String familyId;
   final String childId;
   final String childName;
 
+
   const ChildAchievementsPage({
     super.key,
+    required this.familyId,
     required this.childId,
     required this.childName,
   });
@@ -42,6 +45,13 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
   File? _selectedImage;
   AchievementCategory _selectedCategory = AchievementCategory.study;
   bool _uploading = false;
+  CollectionReference<Map<String, dynamic>> get _achievementsRef =>
+      _firestore
+          .collection('families')
+          .doc(widget.familyId)
+          .collection('children')
+          .doc(widget.childId)
+          .collection('achievements');
 
   // اختر صورة من المعرض
   Future<void> _pickImage() async {
@@ -239,8 +249,9 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                   final imageUrl = await _uploadImageToImgBB();
 
                   // حفظ في Firestore
-                  await _firestore.collection('achievements').add({
-                    'childId': widget.childId,
+                  await _achievementsRef.add({
+
+
                     'title': titleController.text.trim(),
                     'points': int.parse(pointsController.text.trim()),
                     'category': _selectedCategory.name,
@@ -271,15 +282,17 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
 
   // حذف إنجاز
   Future<void> _deleteAchievement(String achievementId) async {
-    await _firestore.collection('achievements').doc(achievementId).delete();
+    await _achievementsRef.doc(achievementId).delete();
+
   }
 
   // تحديث حالة الإنجاز
   Future<void> _toggleAchievement(
       String achievementId, bool currentStatus) async {
-    await _firestore.collection('achievements').doc(achievementId).update({
+    await _achievementsRef.doc(achievementId).update({
       'completed': !currentStatus,
     });
+
   }
 
   // عرض الصورة في Dialog
@@ -316,11 +329,10 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
         child: const Icon(Icons.add),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: _firestore
-            .collection('achievements')
-            .where('childId', isEqualTo: widget.childId)
+        stream: _achievementsRef
             .orderBy('createdAt', descending: true)
             .snapshots(),
+
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -348,19 +360,30 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                     (cat) => cat.name == categoryName,
                 orElse: () => AchievementCategory.other,
               );
+              final imageUrl = data['imageUrl'];
+              final hasImage = imageUrl is String && imageUrl.isNotEmpty;
 
               return Card(
                 color: isCompleted ? Colors.green[50] : null,
                 child: ListTile(
+                  // ✅ خليه يسمح بارتفاع أكبر للنصوص
+                  isThreeLine: true,
+                  dense: false,
+
+                  // ✅ صغر مساحة الـleading عشان ما يرفع ارتفاع الـTile
+                  minLeadingWidth: 24,
+
                   leading: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min, // ✅ مهم
                     children: [
                       Checkbox(
                         value: isCompleted,
-                        onChanged: (value) =>
-                            _toggleAchievement(achievement.id, isCompleted),
+                        onChanged: (value) => _toggleAchievement(achievement.id, isCompleted),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, // ✅ يقلل حجم الضغط
+                        visualDensity: const VisualDensity(horizontal: -4, vertical: -4), // ✅ يقلل ارتفاعه
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Icon(
                         category.icon,
                         size: 16,
@@ -368,44 +391,52 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                       ),
                     ],
                   ),
+
                   title: Text(
                     data['title'] ?? 'بدون عنوان',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      decoration: isCompleted
-                          ? TextDecoration.lineThrough
-                          : TextDecoration.none,
+                      decoration:
+                      isCompleted ? TextDecoration.lineThrough : TextDecoration.none,
                     ),
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+
+                  // ✅ بدل Column استخدم Wrap لتفادي overflow بالارتفاع
+                  subtitle: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
-                      Text('النقاط: $points'),
+                      Text(
+                        'النقاط: $points',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       Text(
                         category.label,
-                        style:
-                        const TextStyle(fontSize: 12, color: Colors.blue),
+                        style: const TextStyle(fontSize: 12, color: Colors.blue),
                       ),
-                      if (data['imageUrl'] != null) ...[
-                        const SizedBox(height: 4),
+                      if (hasImage)
                         Text(
                           '🖼️ يوجد صورة',
-                          style: TextStyle(
-                              fontSize: 12, color: Colors.grey[600]),
+                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                         ),
-                      ],
                     ],
                   ),
+
                   trailing: IconButton(
                     icon: const Icon(Icons.delete, color: Colors.red),
                     onPressed: () => _deleteAchievement(achievement.id),
                   ),
+
                   onTap: () {
-                    if (data['imageUrl'] != null) {
-                      _showImageDialog(data['imageUrl']!);
+                    if (hasImage) {
+                      _showImageDialog(imageUrl);
                     }
                   },
                 ),
               );
+
             },
           );
         },
