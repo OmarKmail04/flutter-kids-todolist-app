@@ -43,6 +43,8 @@ class ParentDashboardPage extends StatelessWidget {
         onPressed: () => _showAddChildDialog(context, parentUid),
         child: const Icon(Icons.person_add),
       ),
+
+      // ✅ هنا التعديل: بدل ListTile عادية -> Container بالأعلى + Grid بطاقات أطفال
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: childrenRef.snapshots(),
         builder: (context, snapshot) {
@@ -58,33 +60,121 @@ class ParentDashboardPage extends StatelessWidget {
             return const Center(child: Text('لا يوجد أطفال مضافين بعد'));
           }
 
-          return ListView.builder(
-            itemCount: docs.length,
-            itemBuilder: (context, index) {
-              final d = docs[index];
-              final data = d.data();
-              final name = (data['name'] ?? 'طفل').toString();
-              final points = (data['points'] ?? 0);
-
-              return ListTile(
-                leading: const Icon(Icons.child_care),
-                title: Text(name),
-                subtitle: Text('النقاط: $points'),
-                trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ParentChildTasksPage(
-                        familyId: parentUid,
-                        childId: d.id,
-                        childName: name,
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ✅ Container style مثل الصورة
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F0EA), // لون قريب للصورة
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Family Members',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  );
-                },
-              );
-            },
+                      const SizedBox(height: 12),
+
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: docs.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2, // 2 مثل الصورة
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 2.4, // بطاقة عريضة مثل الصورة
+                        ),
+                        itemBuilder: (context, index) {
+                          final d = docs[index];
+                          final data = d.data();
+                          final name = (data['name'] ?? 'طفل').toString();
+                          final points = (data['points'] ?? 0);
+
+                          final firstLetter = name.isNotEmpty
+                              ? name.characters.first.toUpperCase()
+                              : '?';
+
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              // ✅ نفس منطقك الأصلي تماماً
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ParentChildTasksPage(
+                                    familyId: parentUid,
+                                    childId: d.id,
+                                    childName: name,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.85),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 18,
+                                    backgroundColor: const Color(0xFFE1E6D8),
+                                    child: Text(
+                                      firstLetter,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '$points points',
+                                          style: TextStyle(
+                                            color: Colors.grey.shade700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ✅ إذا بدك لاحقاً أقسام مهام تحت (Pending/All Tasks) بنضيفها هنا
+                const SizedBox(height: 24),
+              ],
+            ),
           );
         },
       ),
@@ -138,14 +228,12 @@ class ParentDashboardPage extends StatelessWidget {
                   return;
                 }
 
-                // ✅ add child under families/{uid}/children
                 await FirebaseFirestore.instance
                     .collection('families')
                     .doc(parentUid)
                     .collection('children')
                     .add({
                   'name': name,
-                  // مبدئياً نخزن pin مباشرة (وبعدين بنعمل hash)
                   'pin': pin,
                   'points': 0,
                   'createdAt': FieldValue.serverTimestamp(),
