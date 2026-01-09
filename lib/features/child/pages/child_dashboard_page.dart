@@ -209,6 +209,61 @@ class ChildDashboardPage extends StatelessWidget {
 
                   const SizedBox(height: 14),
 
+// ✅✅✅ زر إنجازاتي => ينقل على المهام المنجزة
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: Colors.black.withOpacity(0.06)),
+                    ),
+                    child: ListTile(
+                      leading: Container(
+                        height: 44,
+                        width: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.purple.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.emoji_events),
+                      ),
+                      title: const Text(
+                        'إنجازاتي',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text('شوف المهام اللي خلصتها'),
+                      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                      onTap: () => Navigator.pushNamed(context, '/child_completed_tasks'),
+                    ),
+                  ),
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: Colors.black.withOpacity(0.06)),
+                    ),
+                    child: ListTile(
+                      leading: Container(
+                        height: 44,
+                        width: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.purple.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.card_giftcard),
+                      ),
+                      title: const Text(
+                        'هداياي 🎁',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text('شوف الهدايا اللي فتحتها بالنقاط'),
+                      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                      onTap: () => Navigator.pushNamed(context, '/child_rewards'),
+                    ),
+                  ),
+
+
+
+
                   // ✅ زر تسجيل الخروج (اختياري — مرتب)
                   SizedBox(
                     width: double.infinity,

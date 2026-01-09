@@ -37,6 +37,13 @@ class ParentDashboardPage extends StatelessWidget {
             icon: const Icon(Icons.logout),
             onPressed: () => _logoutAndReset(context),
           ),
+          IconButton(
+            tooltip: 'Rewards',
+            icon: const Icon(Icons.card_giftcard),
+            onPressed: () => Navigator.pushNamed(context, '/parent_rewards'),
+          ),
+
+
         ],
       ),
       floatingActionButton: FloatingActionButton(

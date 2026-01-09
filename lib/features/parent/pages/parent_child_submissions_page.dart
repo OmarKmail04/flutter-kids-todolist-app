@@ -1,5 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+// ✅ عدّلي اسم الباكيج إذا مختلف عندك
+import 'package:finalproject/services/reward_service.dart';
 
 class ParentChildSubmissionsPage extends StatefulWidget {
   final String familyId;
@@ -14,10 +18,12 @@ class ParentChildSubmissionsPage extends StatefulWidget {
   });
 
   @override
-  State<ParentChildSubmissionsPage> createState() => _ParentChildSubmissionsPageState();
+  State<ParentChildSubmissionsPage> createState() =>
+      _ParentChildSubmissionsPageState();
 }
 
-class _ParentChildSubmissionsPageState extends State<ParentChildSubmissionsPage> {
+class _ParentChildSubmissionsPageState
+    extends State<ParentChildSubmissionsPage> {
   final _db = FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _submissionsRef => _db
@@ -65,6 +71,8 @@ class _ParentChildSubmissionsPageState extends State<ParentChildSubmissionsPage>
     final submissionRef = _submissionsRef.doc(submissionId);
     final taskRef = _tasksRef.doc(taskId);
 
+    int? newPoints; // ✅ سنحسبها داخل الترانزاكشن
+
     await _db.runTransaction((tx) async {
       final submissionSnap = await tx.get(submissionRef);
       if (!submissionSnap.exists) return;
@@ -81,10 +89,21 @@ class _ParentChildSubmissionsPageState extends State<ParentChildSubmissionsPage>
       if (!taskSnap.exists) return;
 
       final task = taskSnap.data() as Map<String, dynamic>;
-      final taskPoints = (task['points'] ?? 0) as num;
       final assignedChildId = (task['assignedChildId'] ?? '').toString();
-
       if (assignedChildId != widget.childId) return;
+
+      // نقاط المهمة
+      final taskPointsNum = (task['points'] ?? 0) as num;
+      final taskPoints = taskPointsNum.toInt();
+
+      // ✅ اقرأ نقاط الطفل الحالية
+      final childSnap = await tx.get(_childRef);
+      final childData = childSnap.data() as Map<String, dynamic>?;
+      final currentPointsNum = (childData?['points'] ?? 0) as num;
+      final currentPoints = currentPointsNum.toInt();
+
+      // ✅ احسب النقاط الجديدة
+      newPoints = currentPoints + taskPoints;
 
       // 1) approve submission
       tx.update(submissionRef, {
@@ -98,15 +117,40 @@ class _ParentChildSubmissionsPageState extends State<ParentChildSubmissionsPage>
         'approvedAt': Timestamp.now(),
       });
 
-      // 3) add points to child
+      // 3) update child points (بدل increment عشان نعرف القيمة الجديدة)
       tx.update(_childRef, {
-        'points': FieldValue.increment(taskPoints),
+        'points': newPoints,
       });
     });
 
+    // إذا الترانزاكشن ما عملت شيء (مثلاً status مش submitted)
+    if (newPoints == null) return;
+
+    // ✅ Unlock milestone rewards (بدون خصم)
+    try {
+      await RewardService.unlockEligibleRewards(
+        familyId: widget.familyId,
+        childId: widget.childId,
+        childPoints: newPoints!,
+      );
+      debugPrint('✅ Rewards unlocked check done. points=$newPoints');
+    } catch (e, st) {
+      debugPrint('❌ RewardService failed: $e');
+      debugPrint('$st');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Reward error: $e')),
+        );
+      }
+    }
+
+
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تمت الموافقة ✅ وتمت إضافة النقاط')),
+      SnackBar(
+        content: Text('تمت الموافقة ✅ النقاط أصبحت: $newPoints'),
+      ),
     );
   }
 
@@ -114,7 +158,6 @@ class _ParentChildSubmissionsPageState extends State<ParentChildSubmissionsPage>
     required String submissionId,
     required String taskId,
   }) async {
-    // (اختياري) رفض: يرجع المهمة assigned ويخلي submission rejected
     final submissionRef = _submissionsRef.doc(submissionId);
     final taskRef = _tasksRef.doc(taskId);
 
