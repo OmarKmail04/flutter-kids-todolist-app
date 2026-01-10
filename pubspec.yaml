@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
 
+
   cupertino_icons: ^1.0.8
 
   # Firebase
@@ -32,6 +33,14 @@ dependencies:
   # Local storage
   shared_preferences: ^2.2.3
 
+  google_fonts: ^6.2.1
+  flutter_animate: ^4.5.0
+  iconsax: ^0.0.8
+  flutter_svg: ^2.0.10
+
+
+
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -42,3 +51,4 @@ flutter:
 
   assets:
     - assets/animations/CuteTiger.json
+    - assets/images/giraffe.png

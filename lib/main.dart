@@ -1,7 +1,4 @@
-import 'package:finalproject/features/child/pages/child_completed_tasks_page.dart';
-import 'package:finalproject/features/child/pages/child_rewards_page.dart';
 import 'package:finalproject/features/child/pages/child_tasks_page.dart';
-import 'package:finalproject/features/parent/pages/parent_rewards_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -46,13 +43,6 @@ class MyApp extends StatelessWidget {
         '/parent': (context) => const ParentDashboardPage(),
         '/child_dashboard': (context) => const ChildDashboardPage(),
         '/child_tasks': (context) => const ChildTasksPage(),
-        '/child_completed_tasks': (context) => const ChildCompletedTasksPage(),
-        '/parent_rewards': (context) => const ParentRewardsPage(),
-        '/child_rewards': (context) => const ChildRewardsPage(),
-
-
-
-
 
       },
     );
