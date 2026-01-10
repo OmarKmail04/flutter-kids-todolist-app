@@ -92,7 +92,7 @@ class AuthHeaderState extends State<AuthHeader> with TickerProviderStateMixin {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Giraffe Kids",
+                  "Future Kids",
                   style: GoogleFonts.nunito(
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
