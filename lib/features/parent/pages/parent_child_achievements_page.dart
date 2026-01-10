@@ -54,7 +54,7 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
           .collection('achievements');
 
   // اختر صورة من المعرض
-  Future<void> _pickImage() async {
+  Future<void> _pickImage(StateSetter setState) async {
     final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
     if (image != null) {
       setState(() {
@@ -63,21 +63,16 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
     }
   }
 
+
   // رفع الصورة لـ ImgBB API
   Future<String?> _uploadImageToImgBB() async {
     if (_selectedImage == null) return null;
-
-    setState(() => _uploading = true);
 
     try {
       final url = Uri.parse('https://api.imgbb.com/1/upload');
       final request = http.MultipartRequest('POST', url);
 
-      // ⚠️ استبدل هذا المفتاح بمفتاحك من imgbb.com (مجاني)
-      // سجّل في imgbb.com → Account → API → Get API Key
-      const apiKey = 'e09114e383ebe65fbce890355825203b'; // للتجربة (قد ينتهي)
-      // const apiKey = 'your_actual_api_key_here'; // استخدم هذا لاحقاً
-
+      const apiKey = 'e09114e383ebe65fbce890355825203b';
       request.fields['key'] = apiKey;
 
       request.files.add(await http.MultipartFile.fromPath(
@@ -91,37 +86,21 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
       final jsonData = json.decode(responseData);
 
       if (jsonData['success'] == true) {
-        final imageUrl = jsonData['data']['url'];
-        print('✅ Image uploaded: $imageUrl');
-        return imageUrl;
-      } else {
-        print('❌ Upload failed: ${jsonData['error']}');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('فشل رفع الصورة. جرب مرة أخرى'),
-            backgroundColor: Colors.red,
-          ),
-        );
-        return null;
+        return jsonData['data']['url']?.toString();
       }
-    } catch (e) {
-      print('❌ Image upload error: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('خطأ: ${e.toString()}'),
-          backgroundColor: Colors.red,
-        ),
-      );
       return null;
-    } finally {
-      setState(() => _uploading = false);
+    } catch (e) {
+      return null;
     }
   }
+
 
   // إضافة إنجاز جديد
   Future<void> _addAchievement() async {
     final titleController = TextEditingController();
     final pointsController = TextEditingController();
+
+    // reset
     _selectedImage = null;
     _selectedCategory = AchievementCategory.study;
     _uploading = false;
@@ -136,7 +115,6 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // التصنيف
                   DropdownButtonFormField<AchievementCategory>(
                     value: _selectedCategory,
                     items: AchievementCategory.values
@@ -152,15 +130,12 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                     ))
                         .toList(),
                     onChanged: (value) {
-                      if (value != null) {
-                        setState(() => _selectedCategory = value);
-                      }
+                      if (value != null) setState(() => _selectedCategory = value);
                     },
                     decoration: const InputDecoration(labelText: 'التصنيف'),
                   ),
                   const SizedBox(height: 16),
 
-                  // اسم الإنجاز
                   TextField(
                     controller: titleController,
                     decoration: const InputDecoration(
@@ -170,7 +145,6 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                   ),
                   const SizedBox(height: 12),
 
-                  // النقاط
                   TextField(
                     controller: pointsController,
                     keyboardType: TextInputType.number,
@@ -181,15 +155,13 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                   ),
                   const SizedBox(height: 16),
 
-                  // زر اختيار الصورة
                   ElevatedButton.icon(
-                    onPressed: _pickImage,
+                    onPressed: _uploading ? null : () => _pickImage(setState),
                     icon: const Icon(Icons.photo),
                     label: const Text('اختر صورة'),
                   ),
                   const SizedBox(height: 8),
 
-                  // معاينة الصورة
                   if (_selectedImage != null)
                     Column(
                       children: [
@@ -207,10 +179,13 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                         const SizedBox(height: 8),
                         Text(
                           'سيتم رفع الصورة إلى ImgBB',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey[600],
-                          ),
+                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        ),
+                        TextButton(
+                          onPressed: _uploading
+                              ? null
+                              : () => setState(() => _selectedImage = null),
+                          child: const Text('إزالة الصورة'),
                         ),
                       ],
                     ),
@@ -226,34 +201,51 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: _uploading ? null : () => Navigator.pop(context),
                 child: const Text('إلغاء'),
               ),
               ElevatedButton(
                 onPressed: _uploading
                     ? null
                     : () async {
-                  if (titleController.text.trim().isEmpty ||
-                      pointsController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('أدخل اسم الإنجاز والنقاط'),
-                      ),
+                  final title = titleController.text.trim();
+                  final pointsStr = pointsController.text.trim();
+
+                  if (title.isEmpty || pointsStr.isEmpty) {
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      const SnackBar(content: Text('أدخل اسم الإنجاز والنقاط')),
+                    );
+                    return;
+                  }
+
+                  final points = int.tryParse(pointsStr);
+                  if (points == null) {
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      const SnackBar(content: Text('النقاط لازم تكون رقم')),
                     );
                     return;
                   }
 
                   setState(() => _uploading = true);
 
-                  // رفع الصورة
-                  final imageUrl = await _uploadImageToImgBB();
+                  String? imageUrl;
+                  if (_selectedImage != null) {
+                    imageUrl = await _uploadImageToImgBB();
+                    if (imageUrl == null) {
+                      setState(() => _uploading = false);
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                          content: Text('فشل رفع الصورة. جرب مرة أخرى'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+                  }
 
-                  // حفظ في Firestore
                   await _achievementsRef.add({
-
-
-                    'title': titleController.text.trim(),
-                    'points': int.parse(pointsController.text.trim()),
+                    'title': title,
+                    'points': points,
                     'category': _selectedCategory.name,
                     'imageUrl': imageUrl,
                     'createdAt': Timestamp.now(),
@@ -263,15 +255,7 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
                   if (!mounted) return;
                   Navigator.pop(context);
                 },
-                child: _uploading
-                    ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                  ),
-                )
-                    : const Text('إضافة'),
+                child: const Text('إضافة'),
               ),
             ],
           );
@@ -279,6 +263,7 @@ class _ChildAchievementsPageState extends State<ChildAchievementsPage> {
       ),
     );
   }
+
 
   // حذف إنجاز
   Future<void> _deleteAchievement(String achievementId) async {
