@@ -37,6 +37,9 @@ dependencies:
   flutter_animate: ^4.5.0
   iconsax: ^0.0.8
   flutter_svg: ^2.0.10
+  confetti: ^0.7.0
+  badges: ^3.1.2
+  percent_indicator: ^4.2.3
 
 
 
@@ -51,4 +54,4 @@ flutter:
 
   assets:
     - assets/animations/CuteTiger.json
-    - assets/images/giraffe.png
+

@@ -12,6 +12,7 @@ import '../../../providers/session_provider.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/sizes.dart';
 import '../../shared/widgets/app_gradient_bg.dart';
+import '../../shared/widgets/app_sheet.dart';
 
 class ChildPinPage extends StatefulWidget {
   const ChildPinPage({super.key});
@@ -20,7 +21,8 @@ class ChildPinPage extends StatefulWidget {
   State<ChildPinPage> createState() => _ChildPinPageState();
 }
 
-class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMixin {
+class _ChildPinPageState extends State<ChildPinPage>
+    with TickerProviderStateMixin {
   static const int _pinLen = 4;
 
   String childName = "Child";
@@ -85,10 +87,9 @@ class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMix
     if (_tigerActive) return;
     setState(() => _tigerActive = true);
 
-    // يرجع هادي بعد شوي
     Future.delayed(const Duration(milliseconds: 1400), () {
       if (!mounted) return;
-      if (pin.isNotEmpty) return; // إذا لسه في إدخال خلّيه active
+      if (pin.isNotEmpty) return;
       setState(() => _tigerActive = false);
     });
   }
@@ -97,7 +98,7 @@ class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMix
     if (loading) return;
     if (pin.length >= _pinLen) return;
 
-    HapticFeedback.selectionClick(); // ✅ (1) haptic
+    HapticFeedback.selectionClick();
     _setTigerActive();
 
     setState(() {
@@ -135,9 +136,7 @@ class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMix
   Future<void> _wrongPinReaction() async {
     if (!mounted) return;
 
-    setState(() {
-      _shake = true;
-    });
+    setState(() => _shake = true);
     _shakeCtrl.forward(from: 0);
 
     HapticFeedback.mediumImpact();
@@ -183,11 +182,10 @@ class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMix
           _tigerActive = false;
           loading = false;
         });
-        await _wrongPinReaction(); // ✅ (4) shake + feedback
+        await _wrongPinReaction();
         return;
       }
 
-      // ✅ success moment
       if (!mounted) return;
       setState(() {
         loading = false;
@@ -240,13 +238,14 @@ class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMix
                           : () async {
                         await context.read<SessionProvider>().clearChild();
                         if (!context.mounted) return;
-                        Navigator.pushReplacementNamed(context, '/choose_child');
+                        Navigator.pushReplacementNamed(
+                            context, '/choose_child');
                       },
                     ),
                     const Spacer(),
                     _SoftIconBtn(
                       icon: Icons.logout_rounded,
-                      iconColor: AppColors.coral,
+                      iconColor: AppColors.primary, // ✅ coral -> primary
                       onTap: loading ? null : _logoutAndReset,
                     ),
                   ],
@@ -257,245 +256,252 @@ class _ChildPinPageState extends State<ChildPinPage> with TickerProviderStateMix
                 Expanded(
                   child: Stack(
                     children: [
-                      // Main card
+                      // Main card (AppSheet)
                       AnimatedBuilder(
                         animation: _shakeCtrl,
                         builder: (context, child) {
-                          // Shake offset
                           final t = _shakeCtrl.value;
                           final dx = _shake
-                              ? (math.sin(t * math.pi * 10) * 10.0) * (1 - t)
+                              ? (math.sin(t * math.pi * 10) * 10.0) *
+                              (1 - t)
                               : 0.0;
-                          return Transform.translate(offset: Offset(dx, 0), child: child);
+                          return Transform.translate(
+                            offset: Offset(dx, 0),
+                            child: child,
+                          );
                         },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.sheet.withOpacity(0.96),
-                            borderRadius: BorderRadius.circular(AppSizes.sheetRadius),
-                            border: Border.all(color: Colors.white.withOpacity(0.85)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.08),
-                                blurRadius: 28,
-                                offset: const Offset(0, 12),
-                              ),
-                            ],
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                            child: Column(
-                              children: [
-                                // handle
-                                Container(
-                                  width: AppSizes.handleW,
-                                  height: AppSizes.handleH,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.handle,
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
+                        child: AppSheet(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                          child: Column(
+                            children: [
+                              // header strip (هادئ + تفاعل)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOut,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: _shake
+                                      ? AppColors.primary.withOpacity(0.14)
+                                      : AppColors.accent.withOpacity(0.18),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                      color: Colors.white.withOpacity(0.9)),
                                 ),
-                                const SizedBox(height: 12),
-
-                                // header strip (هادئ + تفاعل)
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOut,
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: _shake
-                                        ? AppColors.coral.withOpacity(0.14)
-                                        : AppColors.yellow.withOpacity(0.18),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: Colors.white.withOpacity(0.9)),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      // Tiger
-                                      AnimatedContainer(
-                                        duration: const Duration(milliseconds: 220),
-                                        curve: Curves.easeOut,
-                                        width: 54,
-                                        height: 54,
-                                        transform: Matrix4.translationValues(
-                                          _tigerActive ? 0 : 0,
-                                          _tigerActive ? -2 : 0,
-                                          0,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(16),
-                                          border: Border.all(color: AppColors.fieldBorder),
-                                          boxShadow: _tigerActive
-                                              ? [
-                                            BoxShadow(
-                                              color: Colors.black.withOpacity(0.06),
-                                              blurRadius: 18,
-                                              offset: const Offset(0, 10),
-                                            )
-                                          ]
-                                              : [],
-                                        ),
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(16),
-                                          child: Opacity(
-                                            opacity: _tigerActive ? 1.0 : 0.80,
-                                            child: Lottie.asset(
-                                              "assets/animations/CuteTiger.json",
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) => const Icon(
-                                                Icons.pets_rounded,
-                                                color: AppColors.yellow,
-                                              ),
-                                            ),
+                                child: Row(
+                                  children: [
+                                    // Tiger
+                                    AnimatedContainer(
+                                      duration:
+                                      const Duration(milliseconds: 220),
+                                      curve: Curves.easeOut,
+                                      width: 54,
+                                      height: 54,
+                                      transform: Matrix4.translationValues(
+                                        0,
+                                        _tigerActive ? -2 : 0,
+                                        0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                            color: AppColors.fieldBorder),
+                                        boxShadow: _tigerActive
+                                            ? [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withOpacity(0.06),
+                                            blurRadius: 18,
+                                            offset: const Offset(0, 10),
+                                          )
+                                        ]
+                                            : [],
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(16),
+                                        child: Opacity(
+                                          opacity: _tigerActive ? 1.0 : 0.80,
+                                          child: Lottie.asset(
+                                            "assets/animations/CuteTiger.json",
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) =>
+                                                Icon(
+                                                  Icons.pets_rounded,
+                                                  color: AppColors.accent,
+                                                ),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              "Hi $childName 👋",
-                                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                                fontWeight: FontWeight.w900,
-                                                color: AppColors.textDark,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              "Enter your PIN to play ✨",
-                                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                                fontWeight: FontWeight.w800,
-                                                color: AppColors.textSoft,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                const SizedBox(height: 12),
-
-                                // ✅ (3) dots + progress
-                                _PinDotsWithProgress(
-                                  length: _pinLen,
-                                  filled: pin.length,
-                                  hasError: error.isNotEmpty,
-                                ),
-
-                                if (error.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    error,
-                                    style: const TextStyle(
-                                      color: AppColors.errorText,
-                                      fontWeight: FontWeight.w900,
                                     ),
-                                  ),
-                                ],
-
-                                const SizedBox(height: 12),
-
-                                // Keypad
-                                Expanded(
-                                  child: LayoutBuilder(
-                                    builder: (context, c) {
-                                      const gap = 12.0;
-
-                                      // أحجام مريحة ومتناسقة
-                                      final keyH = (c.maxHeight - gap * 3) / 4.25;
-
-                                      Widget row(List<Widget> kids) => Row(
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                         children: [
-                                          Expanded(child: kids[0]),
-                                          const SizedBox(width: gap),
-                                          Expanded(child: kids[1]),
-                                          const SizedBox(width: gap),
-                                          Expanded(child: kids[2]),
+                                          Text(
+                                            "Hi $childName 👋",
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w900,
+                                              color: AppColors.textDark,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            "Enter your PIN to play ✨",
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.textSoft,
+                                            ),
+                                          ),
                                         ],
-                                      );
-
-                                      Widget numKey(String n) => _KeyTile(
-                                        h: keyH,
-                                        label: n,
-                                        disabled: loading,
-                                        onTap: () => _addDigit(n),
-                                      );
-
-                                      Widget iconKey(IconData icon, VoidCallback cb, {Color? color}) =>
-                                          _KeyTile(
-                                            h: keyH,
-                                            icon: icon,
-                                            iconColor: color,
-                                            disabled: loading,
-                                            onTap: cb,
-                                          );
-
-                                      return Column(
-                                        children: [
-                                          row([numKey("1"), numKey("2"), numKey("3")]),
-                                          const SizedBox(height: gap),
-                                          row([numKey("4"), numKey("5"), numKey("6")]),
-                                          const SizedBox(height: gap),
-                                          row([numKey("7"), numKey("8"), numKey("9")]),
-                                          const SizedBox(height: gap),
-                                          row([
-                                            iconKey(Icons.refresh_rounded, _clearPin,
-                                                color: AppColors.textSoft),
-                                            numKey("0"),
-                                            iconKey(Icons.backspace_outlined, _backspace),
-                                          ]),
-                                        ],
-                                      );
-                                    },
-                                  ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                              ),
 
-                                const SizedBox(height: 12),
+                              const SizedBox(height: 12),
 
-                                // Submit
-                                SizedBox(
-                                  height: 54,
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: (loading || pin.length != _pinLen) ? null : _checkPin,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.coral,
-                                      disabledBackgroundColor: AppColors.coral.withOpacity(0.45),
-                                      elevation: 0,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(18),
-                                      ),
-                                    ),
-                                    child: loading
-                                        ? const SizedBox(
-                                      height: 22,
-                                      width: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.4,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                        : const Text(
-                                      "Let’s go!",
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 16,
-                                      ),
-                                    ),
+                              // dots + progress
+                              _PinDotsWithProgress(
+                                length: _pinLen,
+                                filled: pin.length,
+                                hasError: error.isNotEmpty,
+                              ),
+
+                              if (error.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  error,
+                                  style: const TextStyle(
+                                    color: AppColors.errorText,
+                                    fontWeight: FontWeight.w900,
                                   ),
                                 ),
                               ],
-                            ),
+
+                              const SizedBox(height: 12),
+
+                              // Keypad
+                              Expanded(
+                                child: LayoutBuilder(
+                                  builder: (context, c) {
+                                    const gap = 12.0;
+                                    final keyH =
+                                        (c.maxHeight - gap * 3) / 4.25;
+
+                                    Widget row(List<Widget> kids) => Row(
+                                      children: [
+                                        Expanded(child: kids[0]),
+                                        const SizedBox(width: gap),
+                                        Expanded(child: kids[1]),
+                                        const SizedBox(width: gap),
+                                        Expanded(child: kids[2]),
+                                      ],
+                                    );
+
+                                    Widget numKey(String n) => _KeyTile(
+                                      h: keyH,
+                                      label: n,
+                                      disabled: loading,
+                                      onTap: () => _addDigit(n),
+                                    );
+
+                                    Widget iconKey(IconData icon, VoidCallback cb,
+                                        {Color? color}) =>
+                                        _KeyTile(
+                                          h: keyH,
+                                          icon: icon,
+                                          iconColor: color,
+                                          disabled: loading,
+                                          onTap: cb,
+                                        );
+
+                                    return Column(
+                                      children: [
+                                        row([
+                                          numKey("1"),
+                                          numKey("2"),
+                                          numKey("3")
+                                        ]),
+                                        const SizedBox(height: gap),
+                                        row([
+                                          numKey("4"),
+                                          numKey("5"),
+                                          numKey("6")
+                                        ]),
+                                        const SizedBox(height: gap),
+                                        row([
+                                          numKey("7"),
+                                          numKey("8"),
+                                          numKey("9")
+                                        ]),
+                                        const SizedBox(height: gap),
+                                        row([
+                                          iconKey(Icons.refresh_rounded, _clearPin,
+                                              color: AppColors.textSoft),
+                                          numKey("0"),
+                                          iconKey(Icons.backspace_outlined,
+                                              _backspace),
+                                        ]),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+
+                              const SizedBox(height: 12),
+
+                              // Submit
+                              SizedBox(
+                                height: 54,
+                                width: double.infinity,
+                                child: ElevatedButton(
+                                  onPressed:
+                                  (loading || pin.length != _pinLen)
+                                      ? null
+                                      : _checkPin,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    disabledBackgroundColor:
+                                    AppColors.primary.withOpacity(0.45),
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                  ),
+                                  child: loading
+                                      ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                      : const Text(
+                                    "Let’s go!",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
 
-                      // ✅ small “success sparkles” overlay (خفيف جدًا)
+                      // success sparkles overlay
                       IgnorePointer(
                         child: AnimatedOpacity(
                           opacity: _success ? 1 : 0,
@@ -580,7 +586,7 @@ class _PinDotsWithProgress extends StatelessWidget {
               height: 14,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: active ? AppColors.yellow : Colors.white,
+                color: active ? AppColors.accent : Colors.white,
                 border: Border.all(
                   color: hasError ? AppColors.errorText : AppColors.fieldBorder,
                   width: 1.2,
@@ -610,7 +616,9 @@ class _PinDotsWithProgress extends StatelessWidget {
                 height: 8,
                 width: 150 * progress,
                 decoration: BoxDecoration(
-                  color: hasError ? AppColors.errorText.withOpacity(0.75) : AppColors.yellow,
+                  color: hasError
+                      ? AppColors.errorText.withOpacity(0.75)
+                      : AppColors.accent,
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
@@ -643,7 +651,8 @@ class _KeyTile extends StatefulWidget {
   State<_KeyTile> createState() => _KeyTileState();
 }
 
-class _KeyTileState extends State<_KeyTile> with SingleTickerProviderStateMixin {
+class _KeyTileState extends State<_KeyTile>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _c;
 
   @override
@@ -666,7 +675,6 @@ class _KeyTileState extends State<_KeyTile> with SingleTickerProviderStateMixin 
   Future<void> _tap() async {
     if (widget.disabled) return;
 
-    // ✅ (1) pop animation + haptic
     HapticFeedback.selectionClick();
     await _c.forward();
     await _c.reverse();
@@ -723,7 +731,14 @@ class _KeyTileState extends State<_KeyTile> with SingleTickerProviderStateMixin 
 class _Sparkle extends StatelessWidget {
   final double? top, left, right, bottom;
   final double size;
-  const _Sparkle({this.top, this.left, this.right, this.bottom, required this.size});
+
+  const _Sparkle({
+    this.top,
+    this.left,
+    this.right,
+    this.bottom,
+    required this.size,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -732,7 +747,11 @@ class _Sparkle extends StatelessWidget {
       left: left,
       right: right,
       bottom: bottom,
-      child: Icon(Icons.auto_awesome, size: size, color: AppColors.yellow.withOpacity(0.85)),
+      child: Icon(
+        Icons.auto_awesome,
+        size: size,
+        color: AppColors.accent.withOpacity(0.85),
+      ),
     );
   }
 }

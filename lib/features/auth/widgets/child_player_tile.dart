@@ -36,7 +36,8 @@ class ChildPlayerTile extends StatelessWidget {
               height: 56,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.yellow.withOpacity(0.14),
+                // ✅ was AppColors.yellow
+                color: AppColors.accent.withOpacity(0.14),
                 border: Border.all(color: Colors.white, width: 3),
                 boxShadow: [
                   BoxShadow(
@@ -48,7 +49,8 @@ class ChildPlayerTile extends StatelessWidget {
               ),
               child: const Icon(
                 Icons.face_retouching_natural_rounded,
-                color: AppColors.yellow,
+                // ✅ was AppColors.yellow
+                color: AppColors.accent,
                 size: 30,
               ),
             ),
@@ -87,12 +89,14 @@ class ChildPlayerTile extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: AppColors.coral.withOpacity(0.12),
+                // ✅ was AppColors.coral
+                color: AppColors.primary.withOpacity(0.12),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: const Icon(
                 Icons.arrow_forward_rounded,
-                color: AppColors.coral,
+                // ✅ was AppColors.coral
+                color: AppColors.primary,
               ),
             )
           ],

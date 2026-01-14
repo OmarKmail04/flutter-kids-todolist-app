@@ -66,6 +66,36 @@ class _LoginRegisterPageState extends State<LoginRegisterPage>
     final h = MediaQuery.of(context).size.height;
     return math.min(185.0, h * 0.26);
   }
+  Future<void> _forgotPassword() async {
+    final email = emailC.text.trim();
+
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please enter your email first"),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Password reset email sent ✉️"),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message ?? "Failed to send reset email"),
+        ),
+      );
+    }
+  }
+
 
   Future<void> _createFamilyDoc() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -163,17 +193,6 @@ class _LoginRegisterPageState extends State<LoginRegisterPage>
                 child: const AuthHeader(),
               ),
 
-              // Back
-             // Positioned(
-               // left: 6,
-              //  top: 6,
-               // child: IconButton(
-                //  onPressed: () => Navigator.maybePop(context),
-                 // icon: const Icon(Icons.arrow_back_ios_new_rounded),
-               //   color: const Color(0xFF3A2A00),
-               // ),
-             // ),
-
               // Sheet
               Positioned(
                 left: AppSizes.side,
@@ -194,7 +213,9 @@ class _LoginRegisterPageState extends State<LoginRegisterPage>
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            isLogin ? "Login as parent or child" : "Register is for Parent only",
+                            isLogin
+                                ? "Login as parent or child"
+                                : "Register is for Parent only",
                             style: subtitleStyle,
                           ),
                           const SizedBox(height: 16),
@@ -286,11 +307,14 @@ class _LoginRegisterPageState extends State<LoginRegisterPage>
                             child: ElevatedButton(
                               onPressed: _loading ? null : _submit,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.coral,
-                                disabledBackgroundColor: AppColors.coral.withOpacity(0.6),
+                                // ✅ was AppColors.coral
+                                backgroundColor: AppColors.primary,
+                                disabledBackgroundColor:
+                                AppColors.primary.withOpacity(0.6),
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(AppSizes.cardRadius),
+                                  borderRadius:
+                                  BorderRadius.circular(AppSizes.cardRadius),
                                 ),
                               ),
                               child: _loading
@@ -318,7 +342,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage>
                           if (isLogin)
                             Center(
                               child: TextButton(
-                                onPressed: () {},
+                                onPressed: _forgotPassword,
                                 child: Text(
                                   "Forgot password?",
                                   style: GoogleFonts.nunito(

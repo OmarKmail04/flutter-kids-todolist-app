@@ -27,7 +27,6 @@ class AppShadows {
     ),
   ];
 
-  // ✅ NEW: card shadow (للـ child_select_card وغيره)
   static List<BoxShadow> card = [
     BoxShadow(
       color: Colors.black.withOpacity(0.06),

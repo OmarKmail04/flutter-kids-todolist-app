@@ -53,7 +53,8 @@ class AuthHeaderState extends State<AuthHeader> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.yellow,
+        // ✅ was AppColors.yellow -> now uses new colors file
+        color: AppColors.accent,
         borderRadius: BorderRadius.circular(AppSizes.headerRadius),
         boxShadow: [
           BoxShadow(

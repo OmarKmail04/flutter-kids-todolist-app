@@ -8,22 +8,27 @@ import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:provider/provider.dart';
+import 'package:lottie/lottie.dart';
 
 import '../../../providers/session_provider.dart';
+import '../../../core/constants/colors.dart';
 
 enum TaskCategory {
-  study('📚 مدرسة', Icons.school),
-  prayer('🕌 صلاة', Icons.mosque),
-  hygiene('🧼 نظافة', Icons.clean_hands),
-  sports('⚽ رياضة', Icons.sports_soccer),
-  art('🎨 فنون', Icons.palette),
-  behavior('🌟 سلوك', Icons.star),
-  other('📌 أخرى', Icons.category);
+  study('Study', Icons.school_rounded, '📚'),
+  prayer('Prayer', Icons.mosque_rounded, '🕌'),
+  hygiene('Hygiene', Icons.clean_hands_rounded, '🧼'),
+  sports('Sports', Icons.sports_soccer_rounded, '⚽'),
+  art('Art', Icons.palette_rounded, '🎨'),
+  behavior('Behavior', Icons.star_rounded, '🌟'),
+  other('Other', Icons.category_rounded, '📌');
 
   final String label;
   final IconData icon;
-  const TaskCategory(this.label, this.icon);
+  final String emoji;
+  const TaskCategory(this.label, this.icon, this.emoji);
 }
+
+enum _TaskTab { todo, waiting, approved, all }
 
 class ChildTasksPage extends StatefulWidget {
   const ChildTasksPage({super.key});
@@ -37,10 +42,12 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
   final ImagePicker _picker = ImagePicker();
 
   bool _uploading = false;
-  String? _uploadingTaskId; // عشان ما يعطّل كل الأزرار
+  String? _uploadingTaskId;
+
+  _TaskTab _tab = _TaskTab.todo;
+  String? _expandedTaskId;
 
   String get _familyId => FirebaseAuth.instance.currentUser!.uid;
-
   String? get _childId => context.read<SessionProvider>().lastChildId;
 
   CollectionReference<Map<String, dynamic>> get _tasksRef => _db
@@ -53,13 +60,19 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
       .doc(_familyId)
       .collection('submissions');
 
+  /// ✅ DO NOT hardcode API keys in source code.
+  /// Run with:
+  /// flutter run --dart-define=IMGBB_KEY=YOUR_KEY
+  String get _imgbbKey => const String.fromEnvironment('IMGBB_KEY', defaultValue: '');
+
   Future<String?> _uploadImageToImgBB(File file) async {
     try {
+      if (_imgbbKey.trim().isEmpty) return null;
+
       final url = Uri.parse('https://api.imgbb.com/1/upload');
       final request = http.MultipartRequest('POST', url);
 
-      const apiKey = 'e09114e383ebe65fbce890355825203b';
-      request.fields['key'] = apiKey;
+      request.fields['key'] = _imgbbKey;
 
       request.files.add(await http.MultipartFile.fromPath(
         'image',
@@ -84,16 +97,172 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
     showDialog(
       context: context,
       builder: (_) => Dialog(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(18),
+        child: Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                width: double.infinity,
+              ),
+            ),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.45),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withOpacity(0.2)),
+                  ),
+                  child: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<ImageSource?> _askPhotoSource() async {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.divider),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.network(imageUrl, fit: BoxFit.cover),
+              const Text(
+                'Show your proof 📸',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textDark,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _BigPickButton(
+                      icon: Icons.photo_library_rounded,
+                      title: 'Gallery',
+                      subtitle: 'Pick a photo',
+                      onTap: () => Navigator.pop(context, ImageSource.gallery),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _BigPickButton(
+                      icon: Icons.photo_camera_rounded,
+                      title: 'Camera',
+                      subtitle: 'Take a photo',
+                      onTap: () => Navigator.pop(context, ImageSource.camera),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (_imgbbKey.trim().isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    '⚠️ Upload key missing (IMGBB_KEY). Photo upload won’t work.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _celebrateDialog(int stars) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.sheet,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: AppColors.divider),
+            boxShadow: [
+              BoxShadow(
+                blurRadius: 18,
+                offset: const Offset(0, 12),
+                color: Colors.black.withOpacity(0.08),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('🎉', style: TextStyle(fontSize: 38)),
+              const SizedBox(height: 8),
+              const Text(
+                'Awesome!',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textDark,
+                  fontSize: 20,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '+$stars stars are waiting ⭐\nYour parent will approve it!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textMuted,
+                  height: 1.2,
+                ),
+              ),
               const SizedBox(height: 12),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('إغلاق'),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.surface,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  child: const Text(
+                    'YAY!',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
               ),
             ],
           ),
@@ -102,40 +271,27 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
     );
   }
 
-  Future<void> _submitTaskProof(String taskId) async {
+  /// ✅ Photo is mandatory to submit.
+  Future<void> _submitTaskProofMandatory({
+    required String taskId,
+    required int stars,
+  }) async {
     final childId = _childId;
     if (childId == null) return;
 
-    // 👇 اسأل الطفل أولاً
-    final choice = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('تسليم المهمة'),
-        content: const Text('هل تريد رفع صورة كإثبات؟'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('بدون صورة'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('رفع صورة'),
-          ),
-        ],
-      ),
-    );
+    final source = await _askPhotoSource();
+    if (source == null) return;
 
-    // لو سكّر الحوار
-    if (choice == null) return;
-
-    File? proofFile;
-
-    // إذا اختار يرفع صورة
-    if (choice == true) {
-      final xfile = await _picker.pickImage(source: ImageSource.gallery);
-      if (xfile == null) return; // تراجع
-      proofFile = File(xfile.path);
+    final xfile = await _picker.pickImage(source: source, imageQuality: 85);
+    if (xfile == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No photo selected. Mission not submitted.')),
+      );
+      return;
     }
+
+    final proofFile = File(xfile.path);
 
     setState(() {
       _uploading = true;
@@ -143,18 +299,13 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
     });
 
     try {
-      String? proofUrl;
-
-      // ارفع الصورة فقط إذا موجودة
-      if (proofFile != null) {
-        proofUrl = await _uploadImageToImgBB(proofFile);
-        if (proofUrl == null) {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('فشل رفع الصورة')),
-          );
-          return;
-        }
+      final proofUrl = await _uploadImageToImgBB(proofFile);
+      if (proofUrl == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Photo upload failed 😕')),
+        );
+        return;
       }
 
       final now = Timestamp.now();
@@ -166,7 +317,6 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
 
         final task = taskSnap.data() as Map<String, dynamic>;
         final status = (task['status'] ?? 'assigned').toString();
-
         if (status != 'assigned') return;
 
         final submissionRef = _submissionsRef.doc();
@@ -174,7 +324,7 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
         tx.set(submissionRef, {
           'taskId': taskId,
           'childId': childId,
-          'imageUrl': proofUrl, // 👈 ممكن null
+          'imageUrl': proofUrl,
           'status': 'submitted',
           'submittedAt': now,
           'reviewedAt': null,
@@ -187,9 +337,14 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
       });
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تسليم المهمة بنجاح ✅')),
-      );
+
+      await _celebrateDialog(stars);
+      if (!mounted) return;
+
+      setState(() {
+        _tab = _TaskTab.waiting;
+        _expandedTaskId = null;
+      });
     } finally {
       if (mounted) {
         setState(() {
@@ -200,114 +355,1478 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
     }
   }
 
+  void _toggleExpand(String id) {
+    setState(() => _expandedTaskId = (_expandedTaskId == id) ? null : id);
+  }
+
+  void _openExpand(String id) {
+    setState(() => _expandedTaskId = id);
+  }
 
   @override
   Widget build(BuildContext context) {
     final childId = context.watch<SessionProvider>().lastChildId;
+    final familyId = FirebaseAuth.instance.currentUser?.uid;
 
-    if (childId == null) {
-      return const Scaffold(
-        body: Center(child: Text('اختاري طفل أولاً')),
+    if (familyId == null) {
+      return const Scaffold(body: Center(child: Text('Not logged in')));
+    }
+
+    if (childId == null || childId.isEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.bgTop,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          title: const Text('Missions'),
+          centerTitle: true,
+        ),
+        body: const Center(child: Text('Pick a player first')),
       );
     }
 
-    final tasksQuery = _tasksRef
-        .where('assignedChildId', isEqualTo: childId)
-        .orderBy('createdAt', descending: true);
+    // ✅ avoid composite index: no orderBy here
+    final tasksQuery = _tasksRef.where('assignedChildId', isEqualTo: childId);
 
     return Scaffold(
+      backgroundColor: AppColors.bgTop,
       appBar: AppBar(
-        title: const Text('مهامي'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        title: const Text(
+          'Missions',
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -0.2),
+        ),
+        centerTitle: true,
       ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: tasksQuery.snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-
-          final docs = snapshot.data?.docs ?? [];
-          if (docs.isEmpty) {
-            return const Center(child: Text('لا يوجد مهام مسندة لك'));
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: docs.length,
-            itemBuilder: (context, i) {
-              final d = docs[i];
-              final data = d.data();
-
-              final title = (data['title'] ?? 'بدون عنوان').toString();
-              final points = (data['points'] ?? 0);
-              final status = (data['status'] ?? 'assigned').toString();
-
-              final categoryName = (data['category'] ?? 'other').toString();
-              final category = TaskCategory.values.firstWhere(
-                    (c) => c.name == categoryName,
-                orElse: () => TaskCategory.other,
-              );
-
-              final taskImageUrl = data['taskImageUrl'];
-              final hasTaskImage = taskImageUrl is String && taskImageUrl.isNotEmpty;
-
-              String statusLabel;
-              Widget trailing;
-
-              if (status == 'assigned') {
-                statusLabel = 'مطلوب إثبات';
-                final isThisUploading = _uploading && _uploadingTaskId == d.id;
-                trailing = ElevatedButton(
-                  onPressed: (_uploading && !isThisUploading)
-                      ? null
-                      : () => _submitTaskProof(d.id),
-                  child: isThisUploading
-                      ? const SizedBox(
-                    height: 16,
-                    width: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                      : const Text('تسليم'),
-                );
-              } else if (status == 'submitted') {
-                statusLabel = 'بانتظار الموافقة';
-                trailing = const Text('⏳');
-              } else {
-                statusLabel = 'تمت الموافقة ✅';
-                trailing = const Text('✅');
+      body: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+            boxShadow: [
+              BoxShadow(
+                blurRadius: 18,
+                offset: const Offset(0, -8),
+                color: Colors.black.withOpacity(0.05),
+              ),
+            ],
+          ),
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: tasksQuery.snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(child: Text('Error: ${snapshot.error}'));
               }
 
-              return Card(
-                child: ListTile(
-                  leading: Icon(category.icon),
-                  title: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      Text('النقاط: $points'),
-                      Text(category.label),
-                      if (hasTaskImage) const Text('🖼️ يوجد صورة وصف'),
-                      Text(statusLabel),
-                    ],
-                  ),
-                  onTap: () {
-                    if (hasTaskImage) _showImageDialog(taskImageUrl);
-                  },
-                  trailing: trailing,
+              final docs = snapshot.data?.docs ?? [];
+
+              // Sort locally by createdAt
+              docs.sort((a, b) {
+                final ta = a.data()['createdAt'];
+                final tb = b.data()['createdAt'];
+                final am = (ta is Timestamp) ? ta.millisecondsSinceEpoch : 0;
+                final bm = (tb is Timestamp) ? tb.millisecondsSinceEpoch : 0;
+                return bm.compareTo(am);
+              });
+
+              final todo = docs
+                  .where((d) => (d.data()['status'] ?? 'assigned') == 'assigned')
+                  .toList();
+              final waiting = docs
+                  .where((d) => (d.data()['status'] ?? '') == 'submitted')
+                  .toList();
+              final approved = docs
+                  .where((d) => (d.data()['status'] ?? '') == 'approved')
+                  .toList();
+
+              final total = docs.length;
+              final xp = total == 0 ? 0.0 : (approved.length / total).clamp(0.0, 1.0);
+              final xpPct = (xp * 100).round();
+
+              List<QueryDocumentSnapshot<Map<String, dynamic>>> visible;
+              switch (_tab) {
+                case _TaskTab.todo:
+                  visible = todo;
+                  break;
+                case _TaskTab.waiting:
+                  visible = waiting;
+                  break;
+                case _TaskTab.approved:
+                  visible = approved;
+                  break;
+                case _TaskTab.all:
+                  visible = docs;
+                  break;
+              }
+
+              final bubble = todo.isEmpty
+                  ? (waiting.isNotEmpty
+                  ? "Nice! Missions are being checked 🙂"
+                  : "All done! You're a star ⭐")
+                  : "Pick a mission 🧩\nThen send a proof photo 📸";
+
+              return ScrollConfiguration(
+                behavior: const _NoGlowScroll(),
+                child: CustomScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  slivers: [
+                    // ✅ fun HUD
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                        child: _MissionHudCard(
+                          bubbleText: bubble,
+                          todoCount: todo.length,
+                          waitingCount: waiting.length,
+                          approvedCount: approved.length,
+                          xp: xp,
+                          xpPct: xpPct,
+                        ),
+                      ),
+                    ),
+
+                    // ✅ tabs simplified & more kid-friendly (icons)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _FullXpCard(
+                          xp: xp,
+                          xpPct: xpPct,
+                        ),
+                      ),
+                    ),
+
+
+                    // ✅ grid-like mission cards (more “game” feel)
+                    SliverToBoxAdapter(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: visible.isEmpty
+                            ? Padding(
+                          key: ValueKey('empty_${_tab.name}'),
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                          child: _EmptyForTab(tab: _tab),
+                        )
+                            : Padding(
+                          key: ValueKey('list_${_tab.name}'),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Column(
+                            children: List.generate(visible.length, (i) {
+                              final d = visible[i];
+                              final data = d.data();
+
+                              final title =
+                              (data['title'] ?? 'Untitled mission').toString();
+                              final points = data['points'];
+                              final stars = (points is num) ? points.toInt() : 0;
+
+                              final status = (data['status'] ?? 'assigned').toString();
+
+                              final categoryName =
+                              (data['category'] ?? 'other').toString();
+                              final category = TaskCategory.values.firstWhere(
+                                    (c) => c.name == categoryName,
+                                orElse: () => TaskCategory.other,
+                              );
+
+                              final taskImageUrl = data['taskImageUrl'];
+                              final hasClue = taskImageUrl is String &&
+                                  taskImageUrl.trim().isNotEmpty;
+
+                              final isThisUploading =
+                                  _uploading && _uploadingTaskId == d.id;
+                              final disableThis = _uploading && !isThisUploading;
+
+                              final expanded = _expandedTaskId == d.id;
+
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: i == visible.length - 1 ? 0 : 12,
+                                ),
+                                child: _MissionCardInteractive(
+                                  id: d.id,
+                                  title: title,
+                                  category: category,
+                                  stars: stars,
+                                  status: status,
+                                  hasClue: hasClue,
+                                  onClue: hasClue
+                                      ? () => _showImageDialog(taskImageUrl)
+                                      : null,
+                                  expanded: expanded,
+                                  onToggle: () => _toggleExpand(d.id),
+                                  onPlay: status == 'assigned'
+                                      ? () => _openExpand(d.id)
+                                      : null,
+                                  disabled: disableThis,
+                                  uploading: isThisUploading,
+                                  onSubmit: status == 'assigned'
+                                      ? () => _submitTaskProofMandatory(
+                                    taskId: d.id,
+                                    stars: stars,
+                                  )
+                                      : null,
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SliverToBoxAdapter(child: SizedBox(height: 90)),
+                  ],
                 ),
               );
             },
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 }
+
+/* ------------------------------ SCROLL ------------------------------ */
+
+class _NoGlowScroll extends ScrollBehavior {
+  const _NoGlowScroll();
+  @override
+  Widget buildOverscrollIndicator(
+      BuildContext context,
+      Widget child,
+      ScrollableDetails details,
+      ) {
+    return child;
+  }
+}
+
+/* ------------------------------ HUD ------------------------------ */
+
+class _MissionHudCard extends StatelessWidget {
+  final String bubbleText;
+  final int todoCount;
+  final int waitingCount;
+  final int approvedCount;
+  final double xp;
+  final int xpPct;
+
+  const _MissionHudCard({
+    required this.bubbleText,
+    required this.todoCount,
+    required this.waitingCount,
+    required this.approvedCount,
+    required this.xp,
+    required this.xpPct,
+  });
+
+  String _badgeText() {
+    if (xpPct <= 0) return 'WARM UP';
+    if (xpPct < 60) return 'LEVELING UP';
+    return 'SUPER MODE';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = _badgeText();
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          colors: [
+            AppColors.primary.withOpacity(0.10),
+            AppColors.accent.withOpacity(0.07),
+            const Color(0xFFFFF2E6).withOpacity(0.95),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: AppColors.divider),
+        boxShadow: [
+          BoxShadow(
+            blurRadius: 16,
+            offset: const Offset(0, 10),
+            color: Colors.black.withOpacity(0.04),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Positioned(top: 6, left: 10, child: _Sparkle(color: AppColors.accent.withOpacity(0.55))),
+          Positioned(top: 28, right: 18, child: _Sparkle(color: AppColors.primary.withOpacity(0.45))),
+          Positioned(bottom: 18, left: 140, child: _Sparkle(color: AppColors.accent.withOpacity(0.35))),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Mission Board',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textDark,
+                        fontSize: 18,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _SpeechBubble(text: bubbleText),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _StatPill(
+                          icon: Icons.playlist_add_check_rounded,
+                          label: 'To Do',
+                          value: '$todoCount',
+                          tint: AppColors.primary,
+                        ),
+                        _StatPill(
+                          icon: Icons.hourglass_bottom_rounded,
+                          label: 'Wait',
+                          value: '$waitingCount',
+                          tint: const Color(0xFFFFB74D),
+                        ),
+                        _StatPill(
+                          icon: Icons.verified_rounded,
+                          label: 'Win',
+                          value: '$approvedCount',
+                          tint: const Color(0xFF4CAF50),
+                        ),
+                        _BadgePill(text: badge),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 108,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.sheet,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('🦁', style: TextStyle(fontSize: 14)),
+                          SizedBox(width: 6),
+                          Text(
+                            "TODAY",
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.textDark,
+                              fontSize: 11,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _FloatingTiger(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: [
+                              AppColors.primary.withOpacity(0.18),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                        child: Transform.translate(
+                          offset: const Offset(4, 2),
+                          child: Transform.scale(
+                            scale: 1.08,
+                            child: Lottie.asset(
+                              'assets/animations/CuteTiger.json',
+                              repeat: true,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Sparkle extends StatelessWidget {
+  final Color color;
+  const _Sparkle({required this.color});
+  @override
+  Widget build(BuildContext context) => Icon(Icons.auto_awesome, size: 18, color: color);
+}
+
+class _SpeechBubble extends StatelessWidget {
+  final String text;
+  const _SpeechBubble({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.sheet,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontWeight: FontWeight.w800,
+          color: AppColors.textDark,
+          height: 1.15,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color tint;
+
+  const _StatPill({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.tint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: tint.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: AppColors.textDark),
+          const SizedBox(width: 8),
+          Text(
+            '$label ',
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: AppColors.textDark,
+              fontSize: 12,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: AppColors.textDark,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BadgePill extends StatelessWidget {
+  final String text;
+  const _BadgePill({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.bolt_rounded, size: 16, color: AppColors.textDark),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: AppColors.textDark,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _XpStrip extends StatelessWidget {
+  final double xp;
+  final int xpPct;
+
+  const _XpStrip({required this.xp, required this.xpPct});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.sheet,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: const Center(child: Text('🚀', style: TextStyle(fontSize: 18))),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Overall XP',
+                  style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: xp,
+                    minHeight: 10,
+                    backgroundColor: AppColors.fieldBorder,
+                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '$xpPct% done',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/* ------------------------------ TABS ------------------------------ */
+
+class _Tabs extends StatelessWidget {
+  final _TaskTab tab;
+  final int todo;
+  final int waiting;
+  final int approved;
+  final ValueChanged<_TaskTab> onChanged;
+
+  const _Tabs({
+    required this.tab,
+    required this.todo,
+    required this.waiting,
+    required this.approved,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: AppColors.sheet,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        children: [
+          _TabChip(
+            active: tab == _TaskTab.todo,
+            icon: Icons.playlist_add_check_rounded,
+            text: 'To Do',
+            count: todo,
+            tint: AppColors.primary,
+            onTap: () => onChanged(_TaskTab.todo),
+          ),
+          _TabChip(
+            active: tab == _TaskTab.waiting,
+            icon: Icons.hourglass_bottom_rounded,
+            text: 'Wait',
+            count: waiting,
+            tint: const Color(0xFFFFB74D),
+            onTap: () => onChanged(_TaskTab.waiting),
+          ),
+          _TabChip(
+            active: tab == _TaskTab.approved,
+            icon: Icons.verified_rounded,
+            text: 'Win',
+            count: approved,
+            tint: const Color(0xFF4CAF50),
+            onTap: () => onChanged(_TaskTab.approved),
+          ),
+          _TabChip(
+            active: tab == _TaskTab.all,
+            icon: Icons.grid_view_rounded,
+            text: 'All',
+            count: -1,
+            tint: AppColors.accent,
+            onTap: () => onChanged(_TaskTab.all),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabChip extends StatelessWidget {
+  final bool active;
+  final IconData icon;
+  final String text;
+  final int count; // -1 means no badge
+  final Color tint;
+  final VoidCallback onTap;
+
+  const _TabChip({
+    required this.active,
+    required this.icon,
+    required this.text,
+    required this.count,
+    required this.tint,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: active ? tint.withOpacity(0.18) : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: active ? tint.withOpacity(0.35) : Colors.transparent),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: active ? AppColors.textDark : AppColors.textMuted),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: active ? AppColors.textDark : AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              if (count >= 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.divider),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textDark,
+                      fontSize: 11,
+                      height: 1,
+                    ),
+                  ),
+                )
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/* ------------------------------ MISSION CARD ------------------------------ */
+
+class _MissionCardInteractive extends StatelessWidget {
+  final String id;
+  final String title;
+  final TaskCategory category;
+  final int stars;
+  final String status;
+
+  final bool hasClue;
+  final VoidCallback? onClue;
+
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  final VoidCallback? onPlay;
+
+  final bool disabled;
+  final bool uploading;
+  final VoidCallback? onSubmit;
+
+  const _MissionCardInteractive({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.stars,
+    required this.status,
+    required this.hasClue,
+    required this.onClue,
+    required this.expanded,
+    required this.onToggle,
+    required this.onPlay,
+    required this.disabled,
+    required this.uploading,
+    required this.onSubmit,
+  });
+
+  Color _tintForCategory(TaskCategory c) {
+    switch (c) {
+      case TaskCategory.study:
+        return AppColors.primary;
+      case TaskCategory.prayer:
+        return const Color(0xFF7C5CFF);
+      case TaskCategory.hygiene:
+        return const Color(0xFF00ACC1);
+      case TaskCategory.sports:
+        return const Color(0xFF4CAF50);
+      case TaskCategory.art:
+        return const Color(0xFFFF7A59);
+      case TaskCategory.behavior:
+        return AppColors.accent;
+      case TaskCategory.other:
+        return const Color(0xFF607D8B);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = _tintForCategory(category);
+
+    final ribbonText = status == 'assigned'
+        ? 'TO DO'
+        : status == 'submitted'
+        ? 'WAIT'
+        : 'WIN';
+
+    final ribbonColor = status == 'approved'
+        ? const Color(0xFF4CAF50)
+        : status == 'submitted'
+        ? const Color(0xFFFFB74D)
+        : AppColors.primary;
+
+    final objective = status == 'assigned'
+        ? "Take a proof photo 📸 then submit!"
+        : status == 'submitted'
+        ? "Parent is checking… ⏳"
+        : "Mission completed! 🎉";
+
+    return InkWell(
+      onTap: onToggle,
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.sheet,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.divider),
+          boxShadow: [
+            BoxShadow(
+              blurRadius: 14,
+              offset: const Offset(0, 10),
+              color: Colors.black.withOpacity(0.04),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: ribbonColor.withOpacity(0.16),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.divider),
+                ),
+                child: Text(
+                  ribbonText,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textDark,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ),
+            Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: tint.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Center(
+                        child: Text(category.emoji, style: const TextStyle(fontSize: 22)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 62),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.textDark,
+                                fontSize: 15,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _TinyChip(icon: category.icon, text: category.label, tint: tint),
+                                _TinyChip(
+                                  icon: Icons.stars_rounded,
+                                  text: '$stars',
+                                  tint: const Color(0xFFFFC857),
+                                ),
+                                if (hasClue)
+                                  _TinyChip(
+                                    icon: Icons.image_rounded,
+                                    text: 'Clue',
+                                    tint: AppColors.accent,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                if (!expanded)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            status == 'assigned'
+                                ? 'Tap PLAY ▶'
+                                : status == 'submitted'
+                                ? 'Waiting…'
+                                : 'Completed ✅',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                        if (status == 'assigned')
+                          _PlayButton(
+                            onTap: onPlay,
+                            tint: tint,
+                          ),
+                      ],
+                    ),
+                  ),
+
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  child: expanded
+                      ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _ObjectiveBox(text: objective),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            if (hasClue)
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: onClue,
+                                  icon: const Icon(Icons.image_rounded),
+                                  label: const Text(
+                                    'Clue',
+                                    style: TextStyle(fontWeight: FontWeight.w900),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.textDark,
+                                    backgroundColor: AppColors.sheet,
+                                    side: const BorderSide(color: AppColors.divider),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                ),
+                              ),
+                            if (hasClue) const SizedBox(width: 10),
+                            Expanded(
+                              child: _PrimaryActionButton(
+                                status: status,
+                                disabled: disabled,
+                                uploading: uploading,
+                                onSubmit: onSubmit,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Center(
+                          child: Text(
+                            'Tap to close',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textMuted.withOpacity(0.9),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayButton extends StatelessWidget {
+  final VoidCallback? onTap;
+  final Color tint;
+  const _PlayButton({required this.onTap, required this.tint});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: tint.withOpacity(0.18),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.textDark),
+            SizedBox(width: 6),
+            Text('PLAY', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ObjectiveBox extends StatelessWidget {
+  final String text;
+  const _ObjectiveBox({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: const Center(child: Text('🎯', style: TextStyle(fontSize: 16))),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                color: AppColors.textDark,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrimaryActionButton extends StatelessWidget {
+  final String status;
+  final bool disabled;
+  final bool uploading;
+  final VoidCallback? onSubmit;
+
+  const _PrimaryActionButton({
+    required this.status,
+    required this.disabled,
+    required this.uploading,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (status == 'assigned') {
+      return ElevatedButton.icon(
+        onPressed: disabled ? null : onSubmit,
+        icon: uploading
+            ? const SizedBox(
+          height: 16,
+          width: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )
+            : const Icon(Icons.camera_alt_rounded),
+        label: Text(
+          uploading ? 'Uploading…' : 'Photo 📸',
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          foregroundColor: AppColors.surface,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+        ),
+      );
+    }
+
+    if (status == 'submitted') {
+      return Container(
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFB74D).withOpacity(0.14),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: const Text(
+          'Waiting ⏳',
+          style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark),
+        ),
+      );
+    }
+
+    return Container(
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFF4CAF50).withOpacity(0.14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: const Text(
+        'Approved ✅',
+        style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark),
+      ),
+    );
+  }
+}
+
+class _TinyChip extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color tint;
+
+  const _TinyChip({
+    required this.icon,
+    required this.text,
+    required this.tint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: tint.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.textMuted),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: AppColors.textDark,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/* ------------------------------ PICK BUTTON ------------------------------ */
+
+class _BigPickButton extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _BigPickButton({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.sheet,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.divider),
+              ),
+              child: Icon(icon, color: AppColors.textDark),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                color: AppColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.textMuted,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/* ------------------------------ EMPTY ------------------------------ */
+
+class _EmptyForTab extends StatelessWidget {
+  final _TaskTab tab;
+  const _EmptyForTab({required this.tab});
+
+  @override
+  Widget build(BuildContext context) {
+    String emoji;
+    String title;
+    String subtitle;
+
+    switch (tab) {
+      case _TaskTab.todo:
+        emoji = '🧩';
+        title = 'No missions!';
+        subtitle = 'Ask your parent to add one 😄';
+        break;
+      case _TaskTab.waiting:
+        emoji = '⏳';
+        title = 'Nothing waiting!';
+        subtitle = 'Submit a mission and it will show here.';
+        break;
+      case _TaskTab.approved:
+        emoji = '🏆';
+        title = 'No wins yet!';
+        subtitle = 'Finish missions to get your first win 🚀';
+        break;
+      case _TaskTab.all:
+        emoji = '📌';
+        title = 'No missions found';
+        subtitle = 'Your list will appear here.';
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.sheet,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        children: [
+          Text(emoji, style: const TextStyle(fontSize: 34)),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: AppColors.textDark,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppColors.textMuted,
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/* ------------------------------ FLOATING TIGER ------------------------------ */
+
+class _FloatingTiger extends StatefulWidget {
+  final Widget child;
+  const _FloatingTiger({required this.child});
+
+  @override
+  State<_FloatingTiger> createState() => _FloatingTigerState();
+}
+
+class _FloatingTigerState extends State<_FloatingTiger> with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = _c.value;
+        final dy = (t * 8) - 4;
+        final rot = (t * 0.06) - 0.03;
+
+        return Transform.translate(
+          offset: Offset(0, dy),
+          child: Transform.rotate(
+            angle: rot,
+            child: widget.child,
+          ),
+        );
+      },
+    );
+  }
+}
+class _FullXpCard extends StatelessWidget {
+  final double xp;
+  final int xpPct;
+
+  const _FullXpCard({
+    required this.xp,
+    required this.xpPct,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.sheet,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: AppColors.divider),
+        boxShadow: [
+          BoxShadow(
+            blurRadius: 14,
+            offset: const Offset(0, 10),
+            color: Colors.black.withOpacity(0.04),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.divider),
+                ),
+                child: const Center(
+                  child: Text('🚀', style: TextStyle(fontSize: 18)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Overall XP',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.divider),
+                ),
+                child: Text(
+                  '$xpPct%',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: xp,
+              minHeight: 14,
+              backgroundColor: AppColors.fieldBorder,
+              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            xpPct == 100
+                ? 'Perfect! You finished everything ⭐'
+                : 'Keep going! You are doing great 💪',
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

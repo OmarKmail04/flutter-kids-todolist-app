@@ -1,7 +1,3 @@
-import 'package:finalproject/features/child/pages/child_completed_tasks_page.dart';
-import 'package:finalproject/features/child/pages/child_rewards_page.dart';
-import 'package:finalproject/features/child/pages/child_tasks_page.dart';
-import 'package:finalproject/features/parent/pages/parent_rewards_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,6 +11,15 @@ import 'features/auth/pages/child_pin_page.dart';
 import 'features/child/pages/child_dashboard_page.dart';
 import 'features/parent/pages/parent_dashboard_page.dart';
 
+// ✅ Achievements page (needs args)
+import 'features/child/pages/child_achievements_list_page.dart';
+
+// ✅ If you have these pages, you can uncomment their routes below
+import 'features/child/pages/child_tasks_page.dart';
+ import 'features/child/pages/child_rewards_page.dart';
+import 'features/child/pages/child_completed_tasks_page.dart';
+import 'features/child/pages/child_fun_page.dart';
+ import 'features/child/pages/task_submit_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,20 +43,64 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       initialRoute: '/',
+
+      // ✅ Static routes (no args)
       routes: {
         '/': (context) => const AuthGate(),
+
+        // auth flow
         '/choose_child': (context) => const ChooseChildPage(),
         '/child_pin': (context) => const ChildPinPage(),
-        '/child': (context) => const ChildDashboardPage(),
-        '/parent': (context) => const ParentDashboardPage(),
+
+        // dashboards
         '/child_dashboard': (context) => const ChildDashboardPage(),
-        '/child_tasks': (context) => const ChildTasksPage(),
-        '/child_completed_tasks': (context) => const ChildCompletedTasksPage(),
-        '/parent_rewards': (context) => const ParentRewardsPage(),
+        '/parent': (context) => const ParentDashboardPage(),
+
+        // ✅ IMPORTANT: Fix your error
+        // some place in your app is navigating to '/child'
+        // so we map it to the same dashboard
+        '/child': (context) => const ChildDashboardPage(),
+
+        // ✅ Add your other child pages here if they don't need args:
+         '/child_tasks': (context) => const ChildTasksPage(),
         '/child_rewards': (context) => const ChildRewardsPage(),
+        '/child_completed_tasks': (context) => const ChildCompletedTasksPage(),
+         //'/child_fun': (context) => const ChildFunPage(),
+         //'/task_submit': (context) => const TaskSubmitPage(),
+      },
 
+      // ✅ Dynamic routes (needs args)
+      onGenerateRoute: (settings) {
+        // Achievements list page (requires familyId + childId)
+        if (settings.name == '/child_achievements') {
+          final args =
+              (settings.arguments as Map?)?.cast<String, dynamic>() ?? {};
+          final familyId = (args['familyId'] ?? '').toString();
+          final childId = (args['childId'] ?? '').toString();
 
+          return MaterialPageRoute(
+            builder: (_) => ChildAchievementsListPage(
+              familyId: familyId,
+              childId: childId,
+            ),
+          );
+        }
 
+        return null;
+      },
+
+      // ✅ Nice fallback instead of crash/blank
+      onUnknownRoute: (settings) {
+        return MaterialPageRoute(
+          builder: (_) => Scaffold(
+            body: Center(
+              child: Text(
+                'Route not found: ${settings.name}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        );
       },
     );
   }

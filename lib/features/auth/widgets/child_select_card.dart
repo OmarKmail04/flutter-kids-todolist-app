@@ -59,7 +59,8 @@ class _ChildSelectCardState extends State<ChildSelectCard> {
                 height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.yellow.withOpacity(0.14),
+                  // ✅ was AppColors.yellow -> now AppColors.accent
+                  color: AppColors.accent.withOpacity(0.14),
                   border: Border.all(color: Colors.white, width: 3),
                   boxShadow: [
                     BoxShadow(
@@ -71,7 +72,8 @@ class _ChildSelectCardState extends State<ChildSelectCard> {
                 ),
                 child: const Icon(
                   Icons.face_retouching_natural_rounded,
-                  color: AppColors.yellow,
+                  // ✅ was AppColors.yellow -> now AppColors.accent
+                  color: AppColors.accent,
                   size: 32,
                 ),
               ),

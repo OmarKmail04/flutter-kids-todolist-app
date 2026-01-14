@@ -8,7 +8,9 @@ class AppGradientBg extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(gradient: AppColors.appGradient),
+      decoration: const BoxDecoration(
+        gradient: AppColors.appGradient, // ✅ بيج/بيج فقط من AppColors
+      ),
       child: child,
     );
   }

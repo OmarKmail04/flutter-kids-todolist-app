@@ -1,10 +1,10 @@
 class AppSizes {
   AppSizes._();
 
-  // Radii (مطابقة لكودك)
+  // Radii
   static const double headerRadius = 26;
   static const double sheetRadius = 34;
-  static const double cardRadius = 18; // fields, chips, buttons
+  static const double cardRadius = 18;
   static const double tabRadius = 18;
   static const double tabIndicatorRadius = 14;
 
@@ -14,11 +14,13 @@ class AppSizes {
 
   // Spacing
   static const double s6 = 6;
+  static const double s8 = 8;
   static const double s10 = 10;
   static const double s12 = 12;
   static const double s14 = 14;
   static const double s16 = 16;
-  static const double s18 = 18;
+  static const double s20 = 20;
+  static const double s24 = 24;
 
   // Heights
   static const double tabH = 46;
