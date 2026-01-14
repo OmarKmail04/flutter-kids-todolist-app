@@ -18,8 +18,7 @@ import 'features/child/pages/child_achievements_list_page.dart';
 import 'features/child/pages/child_tasks_page.dart';
  import 'features/child/pages/child_rewards_page.dart';
 import 'features/child/pages/child_completed_tasks_page.dart';
-import 'features/child/pages/child_fun_page.dart';
- import 'features/child/pages/task_submit_page.dart';
+
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
