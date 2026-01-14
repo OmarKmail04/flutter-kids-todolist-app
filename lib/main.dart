@@ -1,3 +1,4 @@
+import 'package:finalproject/features/parent/pages/parent_rewards_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -66,6 +67,7 @@ class MyApp extends StatelessWidget {
         '/child_completed_tasks': (context) => const ChildCompletedTasksPage(),
          //'/child_fun': (context) => const ChildFunPage(),
          //'/task_submit': (context) => const TaskSubmitPage(),
+        '/parent_rewards': (context) => const ParentRewardsPage(),
       },
 
       // ✅ Dynamic routes (needs args)
