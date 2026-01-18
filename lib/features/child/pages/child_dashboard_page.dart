@@ -6,17 +6,10 @@ import 'package:lottie/lottie.dart';
 
 import '../../../providers/session_provider.dart';
 import '../../../core/constants/colors.dart';
+import 'child_shell.dart';
 
 class ChildDashboardPage extends StatelessWidget {
   const ChildDashboardPage({super.key});
-
-  Future<void> _logoutAndReset(BuildContext context) async {
-    await context.read<SessionProvider>().clearAll();
-    await FirebaseAuth.instance.signOut();
-
-    if (!context.mounted) return;
-    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,31 +18,6 @@ class ChildDashboardPage extends StatelessWidget {
 
     if (familyId == null) {
       return const Scaffold(body: Center(child: Text('Not logged in')));
-    }
-
-    // If no child selected (shouldn't happen usually)
-    if (childId == null || childId.isEmpty) {
-      return Scaffold(
-        backgroundColor: AppColors.bgTop,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-          title: const Text(
-            'My Game',
-            style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -0.2),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Logout',
-              icon: const Icon(Icons.logout_rounded),
-              onPressed: () => _logoutAndReset(context),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ),
-        body: const Center(child: Text('Pick a child first')),
-      );
     }
 
     final db = FirebaseFirestore.instance;
@@ -70,290 +38,241 @@ class ChildDashboardPage extends StatelessWidget {
         .orderBy('points', descending: true)
         .limit(3);
 
-    return Scaffold(
-      backgroundColor: AppColors.bgTop,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 14,
-        title: const Text(
-          'My Game',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -0.2),
-        ),
+    return ChildShell(
+      title: 'My Game',
+      topSafeArea: false,
+      allowSwitchPlayer: false,
+      allowLogout: true,
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: childDocRef.snapshots(),
+        builder: (context, childSnap) {
+          if (childSnap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (childSnap.hasError) {
+            return Center(child: Text('Error: ${childSnap.error}'));
+          }
 
-        // ✅ removed Switch Player button (as requested)
-        actions: [
-          IconButton(
-            tooltip: 'Logout',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => _logoutAndReset(context),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 18,
-                offset: const Offset(0, -8),
-                color: Colors.black.withOpacity(0.05),
-              ),
-            ],
-          ),
-          child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-            stream: childDocRef.snapshots(),
-            builder: (context, childSnap) {
-              if (childSnap.connectionState == ConnectionState.waiting) {
+          final childData = childSnap.data?.data() ?? {};
+          final childName = (childData['name'] ?? 'Player').toString();
+
+          final points = childData['points'];
+          final pointsInt = (points is num) ? points.toInt() : 0;
+
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: tasksQuery.snapshots(),
+            builder: (context, taskSnap) {
+              if (taskSnap.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
               }
-              if (childSnap.hasError) {
-                return Center(child: Text('Error: ${childSnap.error}'));
+              if (taskSnap.hasError) {
+                return const Center(child: Text('Error: Something went wrong'));
               }
 
-              final childData = childSnap.data?.data() ?? {};
-              final childName = (childData['name'] ?? 'Player').toString();
+              final all = taskSnap.data?.docs ?? [];
 
-              final points = childData['points'];
-              final pointsInt = (points is num) ? points.toInt() : 0;
+              all.sort((a, b) {
+                final ta = a.data()['createdAt'];
+                final tb = b.data()['createdAt'];
+                final am = (ta is Timestamp) ? ta.millisecondsSinceEpoch : 0;
+                final bm = (tb is Timestamp) ? tb.millisecondsSinceEpoch : 0;
+                return bm.compareTo(am);
+              });
 
-              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: tasksQuery.snapshots(),
-                builder: (context, taskSnap) {
-                  if (taskSnap.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (taskSnap.hasError) {
-                    return const Center(child: Text('Error: Something went wrong'));
-                  }
+              final total = all.length;
+              final approved =
+                  all.where((d) => (d.data()['status'] ?? '') == 'approved').length;
+              final xpRatio = total == 0 ? 0.0 : (approved / total).clamp(0.0, 1.0);
 
-                  final all = taskSnap.data?.docs ?? [];
+              QueryDocumentSnapshot<Map<String, dynamic>>? missionDoc;
+              for (final d in all) {
+                final st = (d.data()['status'] ?? '').toString();
+                if (st == 'assigned' || st == 'submitted') {
+                  missionDoc = d;
+                  break;
+                }
+              }
+              missionDoc ??= all.isNotEmpty ? all.first : null;
 
-                  // local sort by createdAt if exists
-                  all.sort((a, b) {
-                    final ta = a.data()['createdAt'];
-                    final tb = b.data()['createdAt'];
-                    final am = (ta is Timestamp) ? ta.millisecondsSinceEpoch : 0;
-                    final bm = (tb is Timestamp) ? tb.millisecondsSinceEpoch : 0;
-                    return bm.compareTo(am);
-                  });
+              final mission = missionDoc?.data();
+              final missionTitle = (mission?['title'] ?? 'No mission yet').toString();
+              final missionPoints = mission?['points'];
+              final missionStatus = (mission?['status'] ?? '').toString();
+              final hasMission = missionDoc != null && all.isNotEmpty;
 
-                  final total = all.length;
-                  final approved =
-                      all.where((d) => (d.data()['status'] ?? '') == 'approved').length;
-                  final xpRatio = total == 0 ? 0.0 : (approved / total).clamp(0.0, 1.0);
+              final level = (pointsInt ~/ 100) + 1;
+              final mood = tigerMoodFromXp(xpRatio);
 
-                  // pick a “today mission”
-                  QueryDocumentSnapshot<Map<String, dynamic>>? missionDoc;
-                  for (final d in all) {
-                    final st = (d.data()['status'] ?? '').toString();
-                    if (st == 'assigned' || st == 'submitted') {
-                      missionDoc = d;
-                      break;
-                    }
-                  }
-                  missionDoc ??= all.isNotEmpty ? all.first : null;
-
-                  final mission = missionDoc?.data();
-                  final missionTitle = (mission?['title'] ?? 'No mission yet').toString();
-                  final missionPoints = mission?['points'];
-                  final missionStatus = (mission?['status'] ?? '').toString();
-                  final hasMission = missionDoc != null && all.isNotEmpty;
-
-                  // level = points / 100
-                  final level = (pointsInt ~/ 100) + 1;
-
-                  // mood
-                  final mood = tigerMoodFromXp(xpRatio);
-
-                  return ScrollConfiguration(
-                    behavior: const _NoGlowScroll(),
-                    child: CustomScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                            child: _GameHeroCard(
-                              childName: childName,
-                              level: level,
-                              points: pointsInt,
-                              xpRatio: xpRatio,
-                              mood: mood,
-                              missionTitle: hasMission ? missionTitle : 'No missions yet…',
-                              missionSubtitle: hasMission
-                                  ? _subtitleForStatus(missionStatus, missionPoints)
-                                  : 'Ask your parent to add a mission for you 😄',
-                              onStart: hasMission
-                                  ? () => Navigator.pushNamed(context, '/child_tasks')
-                                  : null,
-
-                              // ✅ extra tap: tap mission card opens tasks too
-                              onTapMissionCard: hasMission
-                                  ? () => Navigator.pushNamed(context, '/child_tasks')
-                                  : null,
-                            ),
-                          ),
+              return ScrollConfiguration(
+                behavior: const _NoGlowScroll(),
+                child: CustomScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                        child: _GameHeroCard(
+                          childName: childName,
+                          level: level,
+                          points: pointsInt,
+                          xpRatio: xpRatio,
+                          mood: mood,
+                          missionTitle: hasMission ? missionTitle : 'No missions yet…',
+                          missionSubtitle: hasMission
+                              ? _subtitleForStatus(missionStatus, missionPoints)
+                              : 'Ask your parent to add a mission for you 😄',
+                          onStart: hasMission
+                              ? () => Navigator.pushNamed(context, '/child_tasks')
+                              : null,
+                          onTapMissionCard: hasMission
+                              ? () => Navigator.pushNamed(context, '/child_tasks')
+                              : null,
                         ),
-
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                            child: _ProgressStrip(
-                              approved: approved,
-                              total: total,
-                              xpRatio: xpRatio,
-                              points: pointsInt,
-                            ),
-                          ),
-                        ),
-
-                        // sibling league
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                            child: Row(
-                              children: const [
-                                Text(
-                                  'Sibling League',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.textDark,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                Text('🏁', style: TextStyle(fontSize: 16)),
-                              ],
-                            ),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                              stream: siblingsQuery.snapshots(),
-                              builder: (context, sibSnap) {
-                                if (sibSnap.connectionState == ConnectionState.waiting) {
-                                  return const _SkeletonLeague();
-                                }
-                                final docs = sibSnap.data?.docs ?? [];
-                                return _SiblingLeague(
-                                  docs: docs,
-                                  currentChildId: childId,
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-
-                        // menu title
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: const [
-                                Text(
-                                  'Game Menu',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.textDark,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  'Choose what to play next',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        // grid menu
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          sliver: SliverGrid(
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
-                              childAspectRatio: 1.12,
-                            ),
-                            delegate: SliverChildListDelegate(
-                              [
-                                _ActionTile(
-                                  emoji: '🧩',
-                                  title: 'Missions',
-                                  subtitle: 'Your tasks & quests',
-                                  cornerIcon: Icons.checklist_rounded,
-                                  onTap: () => Navigator.pushNamed(context, '/child_tasks'),
-                                ),
-                                _ActionTile(
-                                  emoji: '🏆',
-                                  title: 'Wins',
-                                  subtitle: 'Completed missions',
-                                  cornerIcon: Icons.emoji_events_rounded,
-                                  onTap: () => Navigator.pushNamed(
-                                    context,
-                                    '/child_completed_tasks',
-                                  ),
-                                ),
-                                _ActionTile(
-                                  emoji: '🎁',
-                                  title: 'Rewards',
-                                  subtitle: 'Unlocked gifts',
-                                  cornerIcon: Icons.card_giftcard_rounded,
-                                  onTap: () => Navigator.pushNamed(context, '/child_rewards'),
-                                ),
-                                _ActionTile(
-                                  emoji: '⭐',
-                                  title: 'Achievements',
-                                  subtitle: 'Badges & progress',
-                                  cornerIcon: Icons.verified_rounded,
-                                  onTap: () => Navigator.pushNamed(
-                                    context,
-                                    '/child_achievements',
-                                    arguments: {
-                                      'familyId': familyId,
-                                      'childId': childId,
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        // empty state
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                            child: all.isEmpty ? const _FunEmptyCard() : const SizedBox.shrink(),
-                          ),
-                        ),
-
-                        const SliverToBoxAdapter(child: SizedBox(height: 90)),
-                      ],
+                      ),
                     ),
-                  );
-                },
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                        child: _ProgressStrip(
+                          approved: approved,
+                          total: total,
+                          xpRatio: xpRatio,
+                          points: pointsInt,
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Row(
+                          children: const [
+                            Text(
+                              'Sibling League',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.textDark,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            SizedBox(width: 8),
+                            Text('🏁', style: TextStyle(fontSize: 16)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                          stream: siblingsQuery.snapshots(),
+                          builder: (context, sibSnap) {
+                            if (sibSnap.connectionState == ConnectionState.waiting) {
+                              return const _SkeletonLeague();
+                            }
+                            final docs = sibSnap.data?.docs ?? [];
+                            return _SiblingLeague(
+                              docs: docs,
+                              currentChildId: childId ?? '',
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: const [
+                            Text(
+                              'Game Menu',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.textDark,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Choose what to play next',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 1.12,
+                        ),
+                        delegate: SliverChildListDelegate(
+                          [
+                            _ActionTile(
+                              emoji: '🧩',
+                              title: 'Missions',
+                              subtitle: 'Your tasks & quests',
+                              cornerIcon: Icons.checklist_rounded,
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/child_tasks'),
+                            ),
+                            _ActionTile(
+                              emoji: '🏆',
+                              title: 'Wins',
+                              subtitle: 'Completed missions',
+                              cornerIcon: Icons.emoji_events_rounded,
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/child_completed_tasks',
+                              ),
+                            ),
+                            _ActionTile(
+                              emoji: '🎁',
+                              title: 'Rewards',
+                              subtitle: 'Unlocked gifts',
+                              cornerIcon: Icons.card_giftcard_rounded,
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/child_rewards'),
+                            ),
+                            _ActionTile(
+                              emoji: '⭐',
+                              title: 'Achievements',
+                              subtitle: 'Badges & progress',
+                              cornerIcon: Icons.verified_rounded,
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/child_achievements',
+                                arguments: {'familyId': familyId, 'childId': childId},
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child:
+                        all.isEmpty ? const _FunEmptyCard() : const SizedBox.shrink(),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 90)),
+                  ],
+                ),
               );
             },
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -365,8 +284,6 @@ class ChildDashboardPage extends StatelessWidget {
     return 'Finish it to earn $p stars ⭐';
   }
 }
-
-/* ------------------------------ SCROLL ------------------------------ */
 
 class _NoGlowScroll extends ScrollBehavior {
   const _NoGlowScroll();
@@ -380,8 +297,6 @@ class _NoGlowScroll extends ScrollBehavior {
     return child;
   }
 }
-
-/* ------------------------------ MOOD LOGIC ------------------------------ */
 
 enum _TigerMood { sleepy, happy, excited }
 
@@ -415,7 +330,7 @@ extension TigerMoodX on _TigerMood {
   }
 }
 
-/* ------------------------------ HERO CARD (UPDATED UI) ------------------------------ */
+
 
 class _GameHeroCard extends StatelessWidget {
   final String childName;
@@ -462,7 +377,6 @@ class _GameHeroCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // top row: greeting + tiger
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -491,7 +405,6 @@ class _GameHeroCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
 
-                      // badges row (more playful)
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -514,7 +427,6 @@ class _GameHeroCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
 
-              // tiger + bubble (tap ripple to feel interactive)
               _TigerWithBubble(
                 bubbleText: mood.bubble,
                 pulse: mood == _TigerMood.excited,
@@ -524,7 +436,6 @@ class _GameHeroCard extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          // mission card (tap-able)
           InkWell(
             onTap: onTapMissionCard,
             borderRadius: BorderRadius.circular(24),
@@ -583,7 +494,6 @@ class _GameHeroCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
 
-                        // start button
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
@@ -819,7 +729,6 @@ class _MiniRewardHint extends StatelessWidget {
   }
 }
 
-/* ------------------------------ PROGRESS STRIP (MORE FUN) ------------------------------ */
 
 class _ProgressStrip extends StatelessWidget {
   final int approved;
@@ -920,7 +829,6 @@ class _ProgressStrip extends StatelessWidget {
   }
 }
 
-/* ------------------------------ SIBLING LEAGUE ------------------------------ */
 
 class _SiblingLeague extends StatelessWidget {
   final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs;
@@ -1047,7 +955,6 @@ class _SkeletonLeague extends StatelessWidget {
   }
 }
 
-/* ------------------------------ ACTION TILE ------------------------------ */
 
 class _ActionTile extends StatelessWidget {
   final String emoji;
@@ -1149,7 +1056,6 @@ class _ActionTile extends StatelessWidget {
   }
 }
 
-/* ------------------------------ EMPTY ------------------------------ */
 
 class _FunEmptyCard extends StatelessWidget {
   const _FunEmptyCard();
@@ -1205,7 +1111,6 @@ class _FunEmptyCard extends StatelessWidget {
   }
 }
 
-/* ------------------------------ PILL ------------------------------ */
 
 class _Pill extends StatelessWidget {
   final String text;

@@ -1,30 +1,23 @@
-import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../providers/session_provider.dart';
 import '../../../core/constants/colors.dart';
+import '../../../providers/session_provider.dart';
 
 class ChildShell extends StatelessWidget {
   final String title;
-  final Widget child;
+  final Widget body;
 
-  /// show/hide whole AppBar
   final bool showAppBar;
-
-  /// same SafeArea(top:false) like Dashboard
   final bool topSafeArea;
-
-  /// show/hide Switch Player icon
   final bool allowSwitchPlayer;
-
-  /// show/hide Logout icon
   final bool allowLogout;
 
   const ChildShell({
     super.key,
     required this.title,
-    required this.child,
+    required this.body,
     this.showAppBar = true,
     this.topSafeArea = false,
     this.allowSwitchPlayer = true,
@@ -37,6 +30,38 @@ class ChildShell extends StatelessWidget {
 
     if (!context.mounted) return;
     Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      titleSpacing: 14,
+      leading: Navigator.canPop(context) ? const BackButton() : null,
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.2,
+        ),
+      ),
+      actions: [
+        if (allowSwitchPlayer)
+          IconButton(
+            tooltip: 'Switch Player',
+            icon: const Icon(Icons.switch_account_rounded),
+            onPressed: () => Navigator.pushNamed(context, '/choose_child'),
+          ),
+        if (allowLogout)
+          IconButton(
+            tooltip: 'Logout',
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: () => _logoutAndReset(context),
+          ),
+        const SizedBox(width: 6),
+      ],
+    );
   }
 
   @override
@@ -57,11 +82,11 @@ class ChildShell extends StatelessWidget {
       );
     }
 
-    // if no child selected
     if (childId == null || childId.isEmpty) {
       return Scaffold(
         backgroundColor: AppColors.bgTop,
-        appBar: AppBar(
+        appBar: showAppBar
+            ? AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
@@ -77,9 +102,16 @@ class ChildShell extends StatelessWidget {
                 icon: const Icon(Icons.switch_account_rounded),
                 onPressed: () => Navigator.pushNamed(context, '/choose_child'),
               ),
+            if (allowLogout)
+              IconButton(
+                tooltip: 'Logout',
+                icon: const Icon(Icons.logout_rounded),
+                onPressed: () => _logoutAndReset(context),
+              ),
             const SizedBox(width: 6),
           ],
-        ),
+        )
+            : null,
         body: const Padding(
           padding: EdgeInsets.all(16),
           child: Center(
@@ -95,37 +127,7 @@ class ChildShell extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.bgTop,
-      appBar: showAppBar
-          ? AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 14,
-        leading: Navigator.canPop(context) ? const BackButton() : null,
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.2,
-          ),
-        ),
-        actions: [
-          if (allowSwitchPlayer)
-            IconButton(
-              tooltip: 'Switch Player',
-              icon: const Icon(Icons.switch_account_rounded),
-              onPressed: () => Navigator.pushNamed(context, '/choose_child'),
-            ),
-          if (allowLogout)
-            IconButton(
-              tooltip: 'Logout',
-              icon: const Icon(Icons.logout_rounded),
-              onPressed: () => _logoutAndReset(context),
-            ),
-          const SizedBox(width: 6),
-        ],
-      )
-          : null,
+      appBar: showAppBar ? _buildAppBar(context) : null,
       body: SafeArea(
         top: topSafeArea,
         child: Container(
@@ -140,7 +142,7 @@ class ChildShell extends StatelessWidget {
               ),
             ],
           ),
-          child: child,
+          child: body,
         ),
       ),
     );
