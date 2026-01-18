@@ -16,9 +16,9 @@ class _ParentShellState extends State<ParentShell> {
   int index = 0;
 
   late final List<Widget> pages = const <Widget>[
-    ParentDashboardPage(), // Home
-    ParentRewardsPage(),   // Rewards
-    ParentSettingsPage(),  // Settings
+    ParentDashboardPage(),
+    ParentRewardsPage(),
+    ParentSettingsPage(),
   ];
 
   @override
@@ -26,7 +26,7 @@ class _ParentShellState extends State<ParentShell> {
     return Scaffold(
       backgroundColor: AppColors.bgTop,
 
-      // ✅ Keep pages state
+
       body: IndexedStack(
         index: index,
         children: pages,
@@ -54,7 +54,7 @@ class _ParentShellState extends State<ParentShell> {
               backgroundColor: Colors.transparent,
               elevation: 0,
 
-              // ✅ indicator uses new palette
+
               indicatorColor: AppColors.accent.withOpacity(0.22),
 
               labelTextStyle: WidgetStateProperty.resolveWith((states) {

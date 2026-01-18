@@ -1,25 +1,18 @@
 import 'package:finalproject/features/parent/pages/parent_rewards_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 import 'core/firebase/firebase_init.dart';
 import 'providers/session_provider.dart';
-
 import 'features/auth/pages/auth_gate.dart';
 import 'features/auth/pages/choose_child_page.dart';
 import 'features/auth/pages/child_pin_page.dart';
-
 import 'features/child/pages/child_dashboard_page.dart';
 import 'features/parent/pages/parent_dashboard_page.dart';
-
-// ✅ Achievements page (needs args)
 import 'features/child/pages/child_achievements_list_page.dart';
-
-// ✅ If you have these pages, you can uncomment their routes below
 import 'features/child/pages/child_tasks_page.dart';
- import 'features/child/pages/child_rewards_page.dart';
+import 'features/child/pages/child_rewards_page.dart';
 import 'features/child/pages/child_completed_tasks_page.dart';
-
+import 'features/parent/pages/parent_shell.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,27 +34,26 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+
       debugShowCheckedModeBanner: false,
       initialRoute: '/',
 
-      // ✅ Static routes (no args)
+
       routes: {
         '/': (context) => const AuthGate(),
 
-        // auth flow
+
         '/choose_child': (context) => const ChooseChildPage(),
         '/child_pin': (context) => const ChildPinPage(),
 
-        // dashboards
-        '/child_dashboard': (context) => const ChildDashboardPage(),
-        '/parent': (context) => const ParentDashboardPage(),
 
-        // ✅ IMPORTANT: Fix your error
-        // some place in your app is navigating to '/child'
-        // so we map it to the same dashboard
+        '/child_dashboard': (context) => const ChildDashboardPage(),
+        '/parent': (context) => const ParentShell(),
+
+
         '/child': (context) => const ChildDashboardPage(),
 
-        // ✅ Add your other child pages here if they don't need args:
+
          '/child_tasks': (context) => const ChildTasksPage(),
         '/child_rewards': (context) => const ChildRewardsPage(),
         '/child_completed_tasks': (context) => const ChildCompletedTasksPage(),
@@ -70,7 +62,7 @@ class MyApp extends StatelessWidget {
         '/parent_rewards': (context) => const ParentRewardsPage(),
       },
 
-      // ✅ Dynamic routes (needs args)
+
       onGenerateRoute: (settings) {
         // Achievements list page (requires familyId + childId)
         if (settings.name == '/child_achievements') {
@@ -90,8 +82,9 @@ class MyApp extends StatelessWidget {
         return null;
       },
 
-      // ✅ Nice fallback instead of crash/blank
+
       onUnknownRoute: (settings) {
+
         return MaterialPageRoute(
           builder: (_) => Scaffold(
             body: Center(
