@@ -10,7 +10,7 @@ class SessionProvider extends ChangeNotifier {
   bool _loaded = false;
 
   String? get lastRole => _lastRole;
-  String? get lastChildId => _lastChildId;
+  String? get lastChildId=>_lastChildId;
   bool get isLoaded => _loaded;
 
   Future<void> load() async {

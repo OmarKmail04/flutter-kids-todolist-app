@@ -304,6 +304,7 @@ class _RewardCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   ClipRRect(
+
                     borderRadius: BorderRadius.circular(999),
                     child: LinearProgressIndicator(
                       value: progress,
