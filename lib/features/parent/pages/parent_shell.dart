@@ -92,6 +92,7 @@ class _ParentShellState extends State<ParentShell> {
                   label: 'Rewards',
                 ),
                 NavigationDestination(
+
                   icon: Icon(Icons.settings_rounded),
                   selectedIcon: Icon(Icons.settings_rounded),
                   label: 'Settings',
