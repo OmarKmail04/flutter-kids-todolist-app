@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 
 import '../../../providers/session_provider.dart';
 import '../../../core/constants/colors.dart';
+import 'child_shell.dart';
 
 enum TaskCategory {
   study('Study', Icons.school_rounded, '📚'),
@@ -50,19 +51,12 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
   String get _familyId => FirebaseAuth.instance.currentUser!.uid;
   String? get _childId => context.read<SessionProvider>().lastChildId;
 
-  CollectionReference<Map<String, dynamic>> get _tasksRef => _db
-      .collection('families')
-      .doc(_familyId)
-      .collection('tasks');
+  CollectionReference<Map<String, dynamic>> get _tasksRef =>
+      _db.collection('families').doc(_familyId).collection('tasks');
 
-  CollectionReference<Map<String, dynamic>> get _submissionsRef => _db
-      .collection('families')
-      .doc(_familyId)
-      .collection('submissions');
+  CollectionReference<Map<String, dynamic>> get _submissionsRef =>
+      _db.collection('families').doc(_familyId).collection('submissions');
 
-  /// ✅ DO NOT hardcode API keys in source code.
-  /// Run with:
-  /// flutter run --dart-define=IMGBB_KEY=YOUR_KEY
   String get _imgbbKey => const String.fromEnvironment('IMGBB_KEY', defaultValue: '');
 
   Future<String?> _uploadImageToImgBB(File file) async {
@@ -271,7 +265,6 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
     );
   }
 
-  /// ✅ Photo is mandatory to submit.
   Future<void> _submitTaskProofMandatory({
     required String taskId,
     required int stars,
@@ -368,232 +361,189 @@ class _ChildTasksPageState extends State<ChildTasksPage> {
     final childId = context.watch<SessionProvider>().lastChildId;
     final familyId = FirebaseAuth.instance.currentUser?.uid;
 
-    if (familyId == null) {
-      return const Scaffold(body: Center(child: Text('Not logged in')));
-    }
+    final Widget content;
 
-    if (childId == null || childId.isEmpty) {
-      return Scaffold(
-        backgroundColor: AppColors.bgTop,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-          title: const Text('Missions'),
-          centerTitle: true,
-        ),
-        body: const Center(child: Text('Pick a player first')),
+    if (familyId == null) {
+      content = const Center(child: Text('Not logged in'));
+    } else if (childId == null || childId.isEmpty) {
+      content = const Center(child: Text('Pick a player first'));
+    } else {
+      final tasksQuery = _tasksRef.where('assignedChildId', isEqualTo: childId);
+
+      content = StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: tasksQuery.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+
+          final docs = snapshot.data?.docs ?? [];
+
+          docs.sort((a, b) {
+            final ta = a.data()['createdAt'];
+            final tb = b.data()['createdAt'];
+            final am = (ta is Timestamp) ? ta.millisecondsSinceEpoch : 0;
+            final bm = (tb is Timestamp) ? tb.millisecondsSinceEpoch : 0;
+            return bm.compareTo(am);
+          });
+
+          final todo = docs
+              .where((d) => (d.data()['status'] ?? 'assigned') == 'assigned')
+              .toList();
+          final waiting =
+          docs.where((d) => (d.data()['status'] ?? '') == 'submitted').toList();
+          final approved =
+          docs.where((d) => (d.data()['status'] ?? '') == 'approved').toList();
+
+          final total = docs.length;
+          final xp = total == 0 ? 0.0 : (approved.length / total).clamp(0.0, 1.0);
+          final xpPct = (xp * 100).round();
+
+          List<QueryDocumentSnapshot<Map<String, dynamic>>> visible;
+          switch (_tab) {
+            case _TaskTab.todo:
+              visible = todo;
+              break;
+            case _TaskTab.waiting:
+              visible = waiting;
+              break;
+            case _TaskTab.approved:
+              visible = approved;
+              break;
+            case _TaskTab.all:
+              visible = docs;
+              break;
+          }
+
+          final bubble = todo.isEmpty
+              ? (waiting.isNotEmpty
+              ? "Nice! Missions are being checked 🙂"
+              : "All done! You're a star ⭐")
+              : "Pick a mission 🧩\nThen send a proof photo 📸";
+
+          return ScrollConfiguration(
+            behavior: const _NoGlowScroll(),
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                    child: _MissionHudCard(
+                      bubbleText: bubble,
+                      todoCount: todo.length,
+                      waitingCount: waiting.length,
+                      approvedCount: approved.length,
+                      xp: xp,
+                      xpPct: xpPct,
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _FullXpCard(
+                      xp: xp,
+                      xpPct: xpPct,
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: visible.isEmpty
+                        ? Padding(
+                      key: ValueKey('empty_${_tab.name}'),
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                      child: _EmptyForTab(tab: _tab),
+                    )
+                        : Padding(
+                      key: ValueKey('list_${_tab.name}'),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        children: List.generate(visible.length, (i) {
+                          final d = visible[i];
+                          final data = d.data();
+
+                          final title =
+                          (data['title'] ?? 'Untitled mission').toString();
+                          final points = data['points'];
+                          final stars = (points is num) ? points.toInt() : 0;
+
+                          final status =
+                          (data['status'] ?? 'assigned').toString();
+
+                          final categoryName =
+                          (data['category'] ?? 'other').toString();
+                          final category = TaskCategory.values.firstWhere(
+                                (c) => c.name == categoryName,
+                            orElse: () => TaskCategory.other,
+                          );
+
+                          final taskImageUrl = data['taskImageUrl'];
+                          final hasClue = taskImageUrl is String &&
+                              taskImageUrl.trim().isNotEmpty;
+
+                          final isThisUploading =
+                              _uploading && _uploadingTaskId == d.id;
+                          final disableThis = _uploading && !isThisUploading;
+
+                          final expanded = _expandedTaskId == d.id;
+
+                          return Padding(
+                            padding: EdgeInsets.only(
+                              bottom: i == visible.length - 1 ? 0 : 12,
+                            ),
+                            child: _MissionCardInteractive(
+                              id: d.id,
+                              title: title,
+                              category: category,
+                              stars: stars,
+                              status: status,
+                              hasClue: hasClue,
+                              onClue: hasClue
+                                  ? () => _showImageDialog(taskImageUrl)
+                                  : null,
+                              expanded: expanded,
+                              onToggle: () => _toggleExpand(d.id),
+                              onPlay: status == 'assigned'
+                                  ? () => _openExpand(d.id)
+                                  : null,
+                              disabled: disableThis,
+                              uploading: isThisUploading,
+                              onSubmit: status == 'assigned'
+                                  ? () => _submitTaskProofMandatory(
+                                taskId: d.id,
+                                stars: stars,
+                              )
+                                  : null,
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 90)),
+              ],
+            ),
+          );
+        },
       );
     }
 
-    // ✅ avoid composite index: no orderBy here
-    final tasksQuery = _tasksRef.where('assignedChildId', isEqualTo: childId);
-
-    return Scaffold(
-      backgroundColor: AppColors.bgTop,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'Missions',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -0.2),
-        ),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            boxShadow: [
-              BoxShadow(
-                blurRadius: 18,
-                offset: const Offset(0, -8),
-                color: Colors.black.withOpacity(0.05),
-              ),
-            ],
-          ),
-          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: tasksQuery.snapshots(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Center(child: Text('Error: ${snapshot.error}'));
-              }
-
-              final docs = snapshot.data?.docs ?? [];
-
-              // Sort locally by createdAt
-              docs.sort((a, b) {
-                final ta = a.data()['createdAt'];
-                final tb = b.data()['createdAt'];
-                final am = (ta is Timestamp) ? ta.millisecondsSinceEpoch : 0;
-                final bm = (tb is Timestamp) ? tb.millisecondsSinceEpoch : 0;
-                return bm.compareTo(am);
-              });
-
-              final todo = docs
-                  .where((d) => (d.data()['status'] ?? 'assigned') == 'assigned')
-                  .toList();
-              final waiting = docs
-                  .where((d) => (d.data()['status'] ?? '') == 'submitted')
-                  .toList();
-              final approved = docs
-                  .where((d) => (d.data()['status'] ?? '') == 'approved')
-                  .toList();
-
-              final total = docs.length;
-              final xp = total == 0 ? 0.0 : (approved.length / total).clamp(0.0, 1.0);
-              final xpPct = (xp * 100).round();
-
-              List<QueryDocumentSnapshot<Map<String, dynamic>>> visible;
-              switch (_tab) {
-                case _TaskTab.todo:
-                  visible = todo;
-                  break;
-                case _TaskTab.waiting:
-                  visible = waiting;
-                  break;
-                case _TaskTab.approved:
-                  visible = approved;
-                  break;
-                case _TaskTab.all:
-                  visible = docs;
-                  break;
-              }
-
-              final bubble = todo.isEmpty
-                  ? (waiting.isNotEmpty
-                  ? "Nice! Missions are being checked 🙂"
-                  : "All done! You're a star ⭐")
-                  : "Pick a mission 🧩\nThen send a proof photo 📸";
-
-              return ScrollConfiguration(
-                behavior: const _NoGlowScroll(),
-                child: CustomScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  slivers: [
-                    // ✅ fun HUD
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                        child: _MissionHudCard(
-                          bubbleText: bubble,
-                          todoCount: todo.length,
-                          waitingCount: waiting.length,
-                          approvedCount: approved.length,
-                          xp: xp,
-                          xpPct: xpPct,
-                        ),
-                      ),
-                    ),
-
-                    // ✅ tabs simplified & more kid-friendly (icons)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: _FullXpCard(
-                          xp: xp,
-                          xpPct: xpPct,
-                        ),
-                      ),
-                    ),
-
-
-                    // ✅ grid-like mission cards (more “game” feel)
-                    SliverToBoxAdapter(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        child: visible.isEmpty
-                            ? Padding(
-                          key: ValueKey('empty_${_tab.name}'),
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                          child: _EmptyForTab(tab: _tab),
-                        )
-                            : Padding(
-                          key: ValueKey('list_${_tab.name}'),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: Column(
-                            children: List.generate(visible.length, (i) {
-                              final d = visible[i];
-                              final data = d.data();
-
-                              final title =
-                              (data['title'] ?? 'Untitled mission').toString();
-                              final points = data['points'];
-                              final stars = (points is num) ? points.toInt() : 0;
-
-                              final status = (data['status'] ?? 'assigned').toString();
-
-                              final categoryName =
-                              (data['category'] ?? 'other').toString();
-                              final category = TaskCategory.values.firstWhere(
-                                    (c) => c.name == categoryName,
-                                orElse: () => TaskCategory.other,
-                              );
-
-                              final taskImageUrl = data['taskImageUrl'];
-                              final hasClue = taskImageUrl is String &&
-                                  taskImageUrl.trim().isNotEmpty;
-
-                              final isThisUploading =
-                                  _uploading && _uploadingTaskId == d.id;
-                              final disableThis = _uploading && !isThisUploading;
-
-                              final expanded = _expandedTaskId == d.id;
-
-                              return Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: i == visible.length - 1 ? 0 : 12,
-                                ),
-                                child: _MissionCardInteractive(
-                                  id: d.id,
-                                  title: title,
-                                  category: category,
-                                  stars: stars,
-                                  status: status,
-                                  hasClue: hasClue,
-                                  onClue: hasClue
-                                      ? () => _showImageDialog(taskImageUrl)
-                                      : null,
-                                  expanded: expanded,
-                                  onToggle: () => _toggleExpand(d.id),
-                                  onPlay: status == 'assigned'
-                                      ? () => _openExpand(d.id)
-                                      : null,
-                                  disabled: disableThis,
-                                  uploading: isThisUploading,
-                                  onSubmit: status == 'assigned'
-                                      ? () => _submitTaskProofMandatory(
-                                    taskId: d.id,
-                                    stars: stars,
-                                  )
-                                      : null,
-                                ),
-                              );
-                            }),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SliverToBoxAdapter(child: SizedBox(height: 90)),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
+    return ChildShell(
+      title: 'Missions',
+      topSafeArea: false,
+      allowSwitchPlayer: false,
+      allowLogout: false,
+      body: content,
     );
   }
 }
-
-/* ------------------------------ SCROLL ------------------------------ */
 
 class _NoGlowScroll extends ScrollBehavior {
   const _NoGlowScroll();
@@ -606,8 +556,6 @@ class _NoGlowScroll extends ScrollBehavior {
     return child;
   }
 }
-
-/* ------------------------------ HUD ------------------------------ */
 
 class _MissionHudCard extends StatelessWidget {
   final String bubbleText;
@@ -660,9 +608,21 @@ class _MissionHudCard extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Positioned(top: 6, left: 10, child: _Sparkle(color: AppColors.accent.withOpacity(0.55))),
-          Positioned(top: 28, right: 18, child: _Sparkle(color: AppColors.primary.withOpacity(0.45))),
-          Positioned(bottom: 18, left: 140, child: _Sparkle(color: AppColors.accent.withOpacity(0.35))),
+          Positioned(
+            top: 6,
+            left: 10,
+            child: _Sparkle(color: AppColors.accent.withOpacity(0.55)),
+          ),
+          Positioned(
+            top: 28,
+            right: 18,
+            child: _Sparkle(color: AppColors.primary.withOpacity(0.45)),
+          ),
+          Positioned(
+            bottom: 18,
+            left: 140,
+            child: _Sparkle(color: AppColors.accent.withOpacity(0.35)),
+          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -781,7 +741,8 @@ class _Sparkle extends StatelessWidget {
   final Color color;
   const _Sparkle({required this.color});
   @override
-  Widget build(BuildContext context) => Icon(Icons.auto_awesome, size: 18, color: color);
+  Widget build(BuildContext context) =>
+      Icon(Icons.auto_awesome, size: 18, color: color);
 }
 
 class _SpeechBubble extends StatelessWidget {
@@ -891,72 +852,6 @@ class _BadgePill extends StatelessWidget {
   }
 }
 
-class _XpStrip extends StatelessWidget {
-  final double xp;
-  final int xpPct;
-
-  const _XpStrip({required this.xp, required this.xpPct});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.sheet,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.divider),
-            ),
-            child: const Center(child: Text('🚀', style: TextStyle(fontSize: 18))),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Overall XP',
-                  style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark),
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: xp,
-                    minHeight: 10,
-                    backgroundColor: AppColors.fieldBorder,
-                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '$xpPct% done',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textMuted,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/* ------------------------------ TABS ------------------------------ */
-
 class _Tabs extends StatelessWidget {
   final _TaskTab tab;
   final int todo;
@@ -1025,7 +920,7 @@ class _TabChip extends StatelessWidget {
   final bool active;
   final IconData icon;
   final String text;
-  final int count; // -1 means no badge
+  final int count;
   final Color tint;
   final VoidCallback onTap;
 
@@ -1049,12 +944,16 @@ class _TabChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: active ? tint.withOpacity(0.18) : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: active ? tint.withOpacity(0.35) : Colors.transparent),
+            border: Border.all(
+              color: active ? tint.withOpacity(0.35) : Colors.transparent,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: active ? AppColors.textDark : AppColors.textMuted),
+              Icon(icon,
+                  size: 16,
+                  color: active ? AppColors.textDark : AppColors.textMuted),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
@@ -1071,7 +970,8 @@ class _TabChip extends StatelessWidget {
               if (count >= 0) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(999),
@@ -1095,8 +995,6 @@ class _TabChip extends StatelessWidget {
     );
   }
 }
-
-/* ------------------------------ MISSION CARD ------------------------------ */
 
 class _MissionCardInteractive extends StatelessWidget {
   final String id;
@@ -1156,11 +1054,8 @@ class _MissionCardInteractive extends StatelessWidget {
   Widget build(BuildContext context) {
     final tint = _tintForCategory(category);
 
-    final ribbonText = status == 'assigned'
-        ? 'TO DO'
-        : status == 'submitted'
-        ? 'WAIT'
-        : 'WIN';
+    final ribbonText =
+    status == 'assigned' ? 'TO DO' : status == 'submitted' ? 'WAIT' : 'WIN';
 
     final ribbonColor = status == 'approved'
         ? const Color(0xFF4CAF50)
@@ -1197,7 +1092,8 @@ class _MissionCardInteractive extends StatelessWidget {
               top: 0,
               right: 0,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: ribbonColor.withOpacity(0.16),
                   borderRadius: BorderRadius.circular(999),
@@ -1227,7 +1123,8 @@ class _MissionCardInteractive extends StatelessWidget {
                         border: Border.all(color: AppColors.divider),
                       ),
                       child: Center(
-                        child: Text(category.emoji, style: const TextStyle(fontSize: 22)),
+                        child: Text(category.emoji,
+                            style: const TextStyle(fontSize: 22)),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1253,7 +1150,11 @@ class _MissionCardInteractive extends StatelessWidget {
                               spacing: 8,
                               runSpacing: 8,
                               children: [
-                                _TinyChip(icon: category.icon, text: category.label, tint: tint),
+                                _TinyChip(
+                                  icon: category.icon,
+                                  text: category.label,
+                                  tint: tint,
+                                ),
                                 _TinyChip(
                                   icon: Icons.stars_rounded,
                                   text: '$stars',
@@ -1273,7 +1174,6 @@ class _MissionCardInteractive extends StatelessWidget {
                     ),
                   ],
                 ),
-
                 if (!expanded)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -1300,7 +1200,6 @@ class _MissionCardInteractive extends StatelessWidget {
                       ],
                     ),
                   ),
-
                 AnimatedSize(
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOut,
@@ -1321,16 +1220,20 @@ class _MissionCardInteractive extends StatelessWidget {
                                   icon: const Icon(Icons.image_rounded),
                                   label: const Text(
                                     'Clue',
-                                    style: TextStyle(fontWeight: FontWeight.w900),
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w900),
                                   ),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: AppColors.textDark,
                                     backgroundColor: AppColors.sheet,
-                                    side: const BorderSide(color: AppColors.divider),
+                                    side: const BorderSide(
+                                        color: AppColors.divider),
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
+                                      borderRadius:
+                                      BorderRadius.circular(16),
                                     ),
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 12),
                                   ),
                                 ),
                               ),
@@ -1392,7 +1295,9 @@ class _PlayButton extends StatelessWidget {
           children: [
             Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.textDark),
             SizedBox(width: 6),
-            Text('PLAY', style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark)),
+            Text('PLAY',
+                style: TextStyle(
+                    fontWeight: FontWeight.w900, color: AppColors.textDark)),
           ],
         ),
       ),
@@ -1553,8 +1458,6 @@ class _TinyChip extends StatelessWidget {
   }
 }
 
-/* ------------------------------ PICK BUTTON ------------------------------ */
-
 class _BigPickButton extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -1615,8 +1518,6 @@ class _BigPickButton extends StatelessWidget {
     );
   }
 }
-
-/* ------------------------------ EMPTY ------------------------------ */
 
 class _EmptyForTab extends StatelessWidget {
   final _TaskTab tab;
@@ -1686,8 +1587,6 @@ class _EmptyForTab extends StatelessWidget {
   }
 }
 
-/* ------------------------------ FLOATING TIGER ------------------------------ */
-
 class _FloatingTiger extends StatefulWidget {
   final Widget child;
   const _FloatingTiger({required this.child});
@@ -1696,7 +1595,8 @@ class _FloatingTiger extends StatefulWidget {
   State<_FloatingTiger> createState() => _FloatingTigerState();
 }
 
-class _FloatingTigerState extends State<_FloatingTiger> with SingleTickerProviderStateMixin {
+class _FloatingTigerState extends State<_FloatingTiger>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _c;
 
   @override
@@ -1734,6 +1634,7 @@ class _FloatingTigerState extends State<_FloatingTiger> with SingleTickerProvide
     );
   }
 }
+
 class _FullXpCard extends StatelessWidget {
   final double xp;
   final int xpPct;
@@ -1829,4 +1730,3 @@ class _FullXpCard extends StatelessWidget {
     );
   }
 }
-
