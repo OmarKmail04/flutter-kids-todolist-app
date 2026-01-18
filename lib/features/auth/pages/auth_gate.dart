@@ -22,12 +22,13 @@ class AuthGate extends StatelessWidget {
     if (!session.isLoaded) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
 
         final user = snapshot.data;
@@ -40,13 +41,20 @@ class AuthGate extends StatelessWidget {
           } else {
             _navOnce(context, '/choose_child');
           }
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
 
         // ✅ parent (default)
         _navOnce(context, '/parent');
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        );
       },
     );
+
+
+
   }
 }
