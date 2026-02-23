@@ -102,6 +102,7 @@ class ParentDashboardPage extends StatelessWidget {
         onPressed: () => _showAddChildDialog(context, parentUid),
         child: const Icon(Icons.person_add_alt_1_rounded),
       ),
+
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: childrenRef.snapshots(),
         builder: (context, childSnap) {
