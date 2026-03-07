@@ -14,7 +14,9 @@ Family Tasks App allows parents to assign tasks to their children, track progres
 Children can log in using a PIN, complete tasks, upload optional photos, earn points, and unlock achievements.
 
 ---
-[![Demo Video Of The App]([https://img.youtube.com/vi/f2_3mmgP-Kw/maxresdefault.jpg](https://img.youtube.com/vi/HCwkkjAvqHY/maxresdefault.jpg))]([https://www.youtube.com/watch?v=f2_3mmgP-Kw](https://www.youtube.com/watch?v=HCwkkjAvqHY))
+## 🎥 Demo
+
+[![App Demo](https://img.youtube.com/vi/HCwkkjAvqHY/maxresdefault.jpg)](https://www.youtube.com/watch?v=HCwkkjAvqHY)
 
 ##  Key Features
 
